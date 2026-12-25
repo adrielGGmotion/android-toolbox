@@ -69,11 +69,18 @@ class ShellService() : Binder() {
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
             }
+            FINGER -> {
+                val said = try { fingers.set(data.readInt() == 1, data.readInt() == 1) } catch (e: Throwable) { "$e" }
+                reply?.writeNoException()
+                reply?.writeInt(fingers.seen)
+                reply?.writeString(said)
+            }
             else -> return super.onTransact(code, data, reply, flags)
         }
         return true
     }
 
+    private val fingers by lazy { FingerWatch { screen.reading(it) } }
     private val apps by lazy { FrontWatch() }
 
     /** Name, kind, password and hidden or not, one after the other. */
@@ -147,6 +154,7 @@ class ShellService() : Binder() {
         const val WIFI = 4
         const val WATCH = 5
         const val GHOST = 6
+        const val FINGER = 7
         const val DESTROY = 16777115 // Fixed by Shizuku.
         private const val MAX_OUT = 700_000 // One binder call carries about 1 MB.
         private const val MAX_ERR = 40_000

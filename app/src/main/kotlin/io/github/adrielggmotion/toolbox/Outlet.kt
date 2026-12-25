@@ -7,6 +7,7 @@ package io.github.adrielggmotion.toolbox
 object Outlet {
     private const val OFF = "outlet_off"
     private const val WAIT = "outlet_wait"
+    private const val OUT = "outlet_out"
 
     /** Where the switch is going while the tools follow one by one, or null when it rests. */
     @Volatile var going: Boolean? = null
@@ -16,11 +17,29 @@ object Outlet {
     fun off(): List<String> = home.getString(OFF, "")!!.split(',').filter { it.isNotEmpty() && Plugs.of(it) != null }
     fun sleeps(id: String) = id in off() && Plugs.of(id)?.isOn() == false
 
+    /** Pulled out one by one with a tap. They hang under their socket, and the main switch leaves them alone. */
+    fun out(): Set<String> = home.getString(OUT, "")!!.split(',').filter { it.isNotEmpty() }.toSet().intersect(off().toSet())
+
+    /** Runs on the io thread. Stops one tool and keeps its plug in the strip. */
+    fun pop(id: String): Res {
+        val p = Plugs.of(id) ?: return Res.OK
+        store((off() + id).distinct())
+        home.edit().putString(OUT, (out() + id).joinToString(",")).commit()
+        val r = if (p.isOn()) p.turn(false) else Res.OK
+        if (!r.ok) forget(id)
+        Bus.changed()
+        return r
+    }
+
     // commit, not apply: the list must be on disk before the tools stop.
     private fun store(ids: List<String>) { home.edit().putString(OFF, ids.joinToString(",")).commit() }
 
-    fun forget(id: String) = off().let { if (id in it) store(it - id) }
-    fun clear() { home.edit().remove(OFF).remove(WAIT).commit() }
+    fun forget(id: String) {
+        val out = out()
+        if (id in out) home.edit().putString(OUT, (out - id).joinToString(",")).commit()
+        off().let { if (id in it) store(it - id) }
+    }
+    fun clear() { home.edit().remove(OFF).remove(WAIT).remove(OUT).commit() }
 
     /** Runs on the io thread. [order] is how the strip shows them. */
     fun cut(order: List<String>): Res = go(false) {
@@ -39,7 +58,10 @@ object Outlet {
 
     /** Runs on the io thread. The second part are tools that have to ask if the screen is still readable. */
     fun power(): Pair<Res, List<String>> {
-        val (ask, rest) = off().filter { !Plugs.of(it)!!.isOn() }.partition { it in Countdown.risky }
+        // Plugs that hang out have no power to get. When nothing else is there, the switch means them.
+        val out = out()
+        val all = off().filter { !Plugs.of(it)!!.isOn() }
+        val (ask, rest) = all.filter { it !in out }.ifEmpty { all }.partition { it in Countdown.risky }
         val r = go(true) { wake(rest) }
         return r to ask
     }

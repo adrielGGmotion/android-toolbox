@@ -51,6 +51,7 @@ object Report {
         line("Filters now: " + ScreenLook.how.entries.joinToString(", ") { "${it.key} ${it.value.name.lowercase()}" }.ifEmpty { "none on" })
         line("Way: ${ScreenLook.pick}, area ${ScreenLook.verdict(ScreenEngine.AREA) ?: "not tried"}, copy ${ScreenLook.verdict(ScreenEngine.COPY) ?: "not tried"}")
         ScreenLook.log.forEach { line("- $it") }
+        Finger.facts().forEach { line(it) }
         if (check != null) { line(""); line("Check"); append(check.trim()); line("") }
         line("")
         line("Settings here: " + known.mapNotNull { (t, k) -> Sys.get(t, k)?.let { "$k=${it.take(12)}" } }.joinToString(", "))

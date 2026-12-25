@@ -41,6 +41,10 @@ class ScreenEngine {
     private val matrix by lazy { Matrix() }
     private val dots = PictureLayer(LAYER, 2)
     private val sheet = PictureLayer(LAYER_SHEET, 1)
+    private val light = PictureLayer(LAYER_LIGHT, 6)
+    private val hole = Hole()
+    private var last: Bundle? = null
+    private var reading = false
     private var used: Way? = null
     private var bent = false
     /** The copy of the whole display doesn't work on this phone, so it's made from the area. */
@@ -54,7 +58,8 @@ class ScreenEngine {
     }
 
     /** What the app wants on screen. The answer says which way worked, and what the others said. */
-    fun apply(s: Bundle): Bundle {
+    @Synchronized fun apply(s: Bundle): Bundle {
+        last = s
         val color = s.getFloatArray(COLOR)
         val geometry = s.getFloatArray(GEOMETRY)
         val order = s.getStringArray(WAYS) ?: arrayOf(AREA, COPY)
@@ -124,8 +129,97 @@ class ScreenEngine {
         if (!s.getString(SHEET).isNullOrEmpty()) answer.putString(SHEETED, sheetFailed ?: "")
         if (s.getInt(PATTERN, 0) != 0) answer.putString(DOTTED, dotsFailed ?: "")
         if (COPY in order) log += "copy from: ${copy.source}"
+        makeRoom(s, log)
         answer.putStringArrayList(LOG, log)
         return answer
+    }
+
+    /** The fingerprint reader starts or stops looking. It needs the screen's own light, so the filter steps aside there. */
+    @Synchronized fun reading(on: Boolean): String {
+        reading = on
+        val log = ArrayList<String>()
+        last?.let { makeRoom(it, log) }
+        return log.joinToString("; ")
+    }
+
+    private fun makeRoom(s: Bundle, log: MutableList<String>) {
+        val busy = used != null || dots.there || sheet.there || bent
+        var way = if (reading && busy) s.getString(SPOT).orEmpty() else ""
+        // A copy of the screen itself already holds what the area way changed, so there's nothing clear to show.
+        if (way == HOLE && used != null && used !== copy) way = PAUSE
+        val at = s.getFloatArray(SPOT_AT) ?: floatArrayOf(.5f, .9f, .12f)
+        if (way == HOLE && attempt(log, "hole") { hole.show(at, s.getBoolean(CLEAN_FILTERS)) } != null) way = PAUSE
+        if (way != HOLE) attempt(log, "hole") { hole.hide() }
+        attempt(log, "light") {
+            if (way == LIGHT) screen().let { d ->
+                val (x, y) = d.place(at[0], at[1])
+                light.show("${at.toList()}/${d.turn}", d.w, d.h, s.getBoolean(CLEAN_FILTERS)) { g -> g.drawCircle(x, y, at[2] * d.wide, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }) }
+            } else light.hide()
+        }
+        attempt(log, "pause") { used?.rest(way == PAUSE); dots.rest(way == PAUSE); sheet.rest(way == PAUSE) }
+        // The light under the finger is part of the picture, so a moved picture would light up the wrong place.
+        if (bent) attempt(log, "straight") { val g = if (way.isEmpty()) s.getFloatArray(GEOMETRY) else null; area.move(g); copy.move(g) }
+        if (reading) log += "finger: ${way.ifEmpty { "nothing to do" }}"
+    }
+
+    /** The screen as it stands right now. */
+    private class Glass(val w: Int, val h: Int, val turn: Int) {
+        val wide = if (turn % 2 == 0) w else h
+        private val high = if (turn % 2 == 0) h else w
+        /** From a place on the upright phone to the same place on the turned one. */
+        fun place(fx: Float, fy: Float): Pair<Float, Float> {
+            val x = fx * wide
+            val y = fy * high
+            return when (turn) { 1 -> y to wide - x; 2 -> wide - x to high - y; 3 -> high - y to x; else -> x to y }
+        }
+    }
+
+    private fun screen(): Glass {
+        val g = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val i = g.getMethod("getDisplayInfo", Int::class.java).invoke(g.getMethod("getInstance").invoke(null), 0)!!
+        fun n(f: String) = i.javaClass.getField(f).getInt(i)
+        return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
+    }
+
+    /** A second copy of the screen above the filter, without its colors, cut to a circle. */
+    private inner class Hole {
+        private var top: SurfaceControl? = null
+        private var mirror: SurfaceControl? = null
+        var fromArea = false
+            private set
+
+        fun show(at: FloatArray, clean: Boolean) {
+            val d = screen()
+            val (x, y) = d.place(at[0], at[1])
+            val r = at[2] * d.wide
+            val t = SurfaceControl.Transaction()
+            if (top == null) {
+                val (sc, area) = copy.fresh()
+                fromArea = area
+                val root = SurfaceControl.Builder().setName(LAYER_HOLE).build()
+                t.reparent(sc, root)
+                api.stack(t, root)
+                t.setLayer(root, TOP + 5).setVisibility(root, true).setVisibility(sc, true)
+                api.trust(t, root)
+                top = root
+                mirror = sc
+            }
+            api.cut(t, top!!, android.graphics.Rect((x - r).toInt(), (y - r).toInt(), (x + r).toInt(), (y + r).toInt()), r)
+            api.skipShots(t, top!!, clean)
+            t.apply()
+        }
+
+        fun hide() {
+            val t = SurfaceControl.Transaction()
+            mirror?.let { t.reparent(it, null) }
+            top?.let { t.reparent(it, null) } ?: return
+            t.apply()
+            mirror?.release()
+            top?.release()
+            mirror = null
+            top = null
+            if (fromArea) { fromArea = false; if (used !== area) area.stop() }
+        }
     }
 
     /** Null when it worked, else words for the person. The raw reason goes to the log. */
@@ -137,10 +231,10 @@ class ScreenEngine {
         (real as? Refused)?.said ?: "This phone doesn't have the part of Android it needs"
     }
 
-    fun stop() {
+    @Synchronized fun stop() {
         used?.stop()
         used = null
-        try { dots.hide(); sheet.hide(); area.stop() } catch (_: Throwable) {}
+        try { hole.hide(); light.hide(); dots.hide(); sheet.hide(); area.stop() } catch (_: Throwable) {}
     }
 
     /** Tries every way with a red screen and looks at the result. For the Filter check page. */
@@ -216,6 +310,10 @@ class ScreenEngine {
     private abstract inner class Way(val id: String, val visibleInShots: Boolean) {
         abstract fun color(m: FloatArray, hideFromShots: Boolean)
         abstract fun stop()
+        /** Out of sight for a moment, and back. */
+        fun rest(on: Boolean) { if (on != resting) { resting = on; hidden(on) } }
+        protected var resting = false
+        protected abstract fun hidden(on: Boolean)
     }
 
     private inner class Area : Way(AREA, true) {
@@ -258,6 +356,15 @@ class ScreenEngine {
             val t = SurfaceControl.Transaction()
             for (l in leashes) api.color(t, l, m)
             t.apply()
+            now = m
+            resting = false
+        }
+
+        private var now = IDENTITY
+        override fun hidden(on: Boolean) {
+            val t = SurfaceControl.Transaction()
+            for (l in leashes) api.color(t, l, if (on) IDENTITY else now)
+            t.apply()
         }
 
         fun move(g: FloatArray?) {
@@ -273,7 +380,8 @@ class ScreenEngine {
             val t = SurfaceControl.Transaction()
             for (l in leashes) { api.color(t, l, IDENTITY); if (!bent) api.move(t, l, floatArrayOf(1f, 1f, 0f, 0f)) }
             t.apply()
-            if (bent || dots.inside || sheet.inside || copy.fromArea) return
+            resting = false
+            if (bent || dots.inside || sheet.inside || light.inside || copy.fromArea || hole.fromArea) return
             leashes = emptyList()
             organizer?.let(::close)
             organizer = null
@@ -291,20 +399,22 @@ class ScreenEngine {
             private set
 
         /** Asks the window manager, and if that says no, copies the surface that the area way already has. */
-        private fun take(): SurfaceControl {
+        private fun take(): SurfaceControl = fresh().let { (sc, area) -> fromArea = area; sc }
+
+        /** The copy, and if it was made from the area. */
+        fun fresh(): Pair<SurfaceControl, Boolean> {
             val first = try {
                 val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
                 val sc = SurfaceControl::class.java.getConstructor().newInstance()
                 val ok = wm.javaClass.getMethod("mirrorDisplay", Int::class.java, SurfaceControl::class.java).invoke(wm, 0, sc)
-                if (ok == true && sc.isValid && !skipDisplay) { source = DISPLAY; return sc }
+                if (ok == true && sc.isValid && !skipDisplay) { source = DISPLAY; return sc to false }
                 if (skipDisplay) "the display copy showed nothing" else "mirrorDisplay said $ok, valid ${sc.isValid}"
             } catch (e: Throwable) { "mirrorDisplay: ${((e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e).toString().take(160)}" }
             source = first
             val sc = SurfaceControl::class.java.getMethod("mirrorSurface", SurfaceControl::class.java).invoke(null, area.leash()) as SurfaceControl?
             if (sc == null || !sc.isValid) throw Refused("Android gave no copy of the screen", "$first; mirrorSurface gave $sc")
-            fromArea = true
             source = "area, because $first"
-            return sc
+            return sc to true
         }
 
         override fun color(m: FloatArray, hideFromShots: Boolean) {
@@ -321,8 +431,11 @@ class ScreenEngine {
             }
             api.color(t, top!!, m)
             api.skipShots(t, top!!, hideFromShots)
+            if (resting) { t.setVisibility(top!!, true); resting = false }
             t.apply()
         }
+
+        override fun hidden(on: Boolean) { top?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() } }
 
         private var moved = false
         fun move(g: FloatArray?) {
@@ -335,6 +448,7 @@ class ScreenEngine {
         }
 
         override fun stop() {
+            resting = false
             moved = false
             val free = fromArea
             fromArea = false
@@ -355,11 +469,16 @@ class ScreenEngine {
 
         override fun color(m: FloatArray, hideFromShots: Boolean) {
             val f = floatArrayOf(m[0], m[1], m[2], 0f, m[3], m[4], m[5], 0f, m[6], m[7], m[8], 0f, m[9], m[10], m[11], 1f)
-            send("i32 1 " + f.joinToString(" ") { "f %.5f".format(java.util.Locale.ROOT, it) })
+            now = "i32 1 " + f.joinToString(" ") { "f %.5f".format(java.util.Locale.ROOT, it) }
+            send(now)
             on = true
+            resting = false
         }
 
-        override fun stop() { if (on) { send("i32 0"); on = false } }
+        private var now = ""
+        override fun hidden(on: Boolean) = send(if (on) "i32 0" else now)
+
+        override fun stop() { if (on) { send("i32 0"); on = false; resting = false } }
 
         private fun send(args: String) {
             val call = "service call SurfaceFlinger 1015 $args"
@@ -377,6 +496,9 @@ class ScreenEngine {
         private var key = ""
         var inside = false
             private set
+        val there get() = layer != null
+        private var resting = false
+        fun rest(on: Boolean) { if (on != resting) { resting = on; layer?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() } } }
         val where get() = if (inside) "in the area" else "own layer"
 
         /** [now] names the picture, so the same one isn't drawn twice. Empty takes the layer away. */
@@ -414,6 +536,7 @@ class ScreenEngine {
                     layer = fresh
                     key = now
                     inside = within
+                    resting = false
                     return
                 } catch (e: Throwable) { problem = problem ?: e }
             }
@@ -425,6 +548,7 @@ class ScreenEngine {
             layer = null
             key = ""
             inside = false
+            resting = false
         }
 
         /** Android drops touches under a layer it doesn't trust. Ask it, instead of hoping. */
@@ -490,6 +614,12 @@ class ScreenEngine {
         /** Puts a layer of our own on the phone's screen, beside everything the system draws. */
         fun stack(t: SurfaceControl.Transaction, s: SurfaceControl) { tx.getMethod("setLayerStack", sc, Int::class.java).invoke(t, s, 0) }
 
+        /** Only what is inside [r] shows, with round corners. */
+        fun cut(t: SurfaceControl.Transaction, s: SurfaceControl, r: android.graphics.Rect, corner: Float) {
+            try { t.setCrop(s, r) } catch (_: NoSuchMethodError) { tx.getMethod("setWindowCrop", sc, android.graphics.Rect::class.java).invoke(t, s, r) }
+            tx.getMethod("setCornerRadius", sc, f).invoke(t, s, corner)
+        }
+
         fun trust(t: SurfaceControl.Transaction, s: SurfaceControl) {
             try {
                 tx.getMethod("setTrustedOverlay", sc, Boolean::class.java).invoke(t, s, true)
@@ -514,6 +644,7 @@ class ScreenEngine {
             need("setPosition") { setPosition }
             need("setLayerStack") { tx.getMethod("setLayerStack", sc, Int::class.java) }
             need("setTrustedOverlay") { tx.methods.first { it.name == "setTrustedOverlay" } }
+            need("setCornerRadius") { tx.getMethod("setCornerRadius", sc, f) }
             need("setSkipScreenshot") { tx.getMethod("setSkipScreenshot", sc, Boolean::class.java) }
             need("DisplayAreaOrganizer") { organizer }
             need("registerOrganizer") { organizer.getMethod("registerOrganizer", Int::class.java) }
@@ -600,6 +731,8 @@ class ScreenEngine {
 
         private const val LAYER = "Toolbox dots"
         private const val LAYER_SHEET = "Toolbox sheet"
+        private const val LAYER_LIGHT = "Toolbox light"
+        private const val LAYER_HOLE = "Toolbox clear spot"
         private const val LAYER_COPY = "Toolbox filter"
         private const val TOP = 2_000_000_000
 
@@ -619,6 +752,11 @@ class ScreenEngine {
         const val CLEAN_FILTERS = "clean_filters"
         const val SKIP_DISPLAY = "skip_display"
         private const val DISPLAY = "display"
+        const val SPOT = "spot" // what happens over the fingerprint reader
+        const val SPOT_AT = "spot_at" // x and y as a part of the upright screen, radius as a part of its width
+        const val HOLE = "hole"
+        const val LIGHT = "light"
+        const val PAUSE = "pause"
         const val WAYS = "ways"
         const val SURE = "sure"
 

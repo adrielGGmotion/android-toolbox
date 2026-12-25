@@ -116,6 +116,8 @@ object Held {
         part(setOf("lock")) { AppLock.set(isOn("lock")) }
         part(setOf("float")) { FloatButton.set(isOn("float")) }
         part(setOf("sleep")) { if (changed != null || !isOn("sleep")) SleepTimer.set(isOn("sleep")); Res.OK }
+        part(setOf("breaks")) { Breaks.set(isOn("breaks")) }
+        part(setOf("neck")) { Neck.set(isOn("neck")) }
         part(setOf("bell")) { ChargeBell.set(isOn("bell")); Res.OK }
         part(setOf("metro")) { Metronome.set(isOn("metro")); Res.OK }
         part(setOf("eq")) { Equal.set(isOn("eq")) }
@@ -149,8 +151,12 @@ class HoldService : Service() {
                     }
                     if (Held.isOn("doze")) Work.io { Held.turn("doze", false); Bus.changed() }
                     Meter.pause(false)
+                    Breaks.screen(true)
+                    Neck.screen(true)
+                    Finger.locked()
                 }
-                Intent.ACTION_SCREEN_OFF -> Meter.pause(true)
+                Intent.ACTION_SCREEN_OFF -> { Meter.pause(true); Breaks.screen(false); Neck.screen(false); Finger.locked() }
+                Intent.ACTION_USER_PRESENT -> Finger.locked()
                 Intent.ACTION_POWER_DISCONNECTED -> if (Held.isOn("awake") && Cfg("awake").flag("plug", false)) Work.io { Held.turn("awake", false); Bus.changed() }
             }
         }
@@ -162,7 +168,7 @@ class HoldService : Service() {
         super.onCreate()
         alive = this
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_POWER_DISCONNECTED) })
+        registerReceiver(screenOn, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_POWER_DISCONNECTED) })
         registerReceiver(Rescue.volume, IntentFilter("android.media.VOLUME_CHANGED_ACTION"))
     }
 
@@ -317,7 +323,7 @@ object ScreenLook {
             how = emptyMap()
             Ledger.restoreTool("overlay")
             settings.forEach { Ledger.restoreTool("look_$it") }
-            if (Shell.bound) Shell.screen(Bundle())
+            if (Shell.bound) { Shell.screen(Bundle()); Finger.sync() }
             return Res.OK
         }
         val now = HashMap<String, How>()
@@ -327,6 +333,7 @@ object ScreenLook {
             val b = Shell.screen(bundle(on, order))
             if (b == null) why = Shell.needText() else {
                 log = b.getStringArrayList(ScreenEngine.LOG).orEmpty()
+                Finger.sync()
                 for (w in listOf(ScreenEngine.AREA, ScreenEngine.COPY)) b.getString("verdict_$w")?.let { if (it != ScreenEngine.UNSURE) verdict(w, it) }
                 b.getString("verdict_display")?.let { verdict("display", it) }
                 b.getString("verdict_hidden")?.let { verdict("hidden", it) }
@@ -395,6 +402,7 @@ object ScreenLook {
     }
 
     private fun bundle(on: Set<String>, order: List<String>) = Bundle().apply {
+        if (Finger.on) { putString(ScreenEngine.SPOT, Finger.way); putFloatArray(ScreenEngine.SPOT_AT, Finger.at) }
         putStringArray(ScreenEngine.WAYS, order.toTypedArray())
         putStringArray(ScreenEngine.SURE, order.filter { verdict(it) == ScreenEngine.GOOD || pick == it }.toTypedArray())
         putBoolean(ScreenEngine.CLEAN_FILTERS, clean)

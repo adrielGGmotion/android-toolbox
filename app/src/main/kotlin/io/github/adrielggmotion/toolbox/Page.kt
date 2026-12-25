@@ -153,7 +153,7 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
                 how.setTextColor(if (way == ScreenLook.How.WINDOW || way == null) c.warn else c.soft)
             }
             sw.set(on)
-            state.text = if (!on && tool.id in Outlet.off()) "Plugged in, but off" else plug.status()
+            state.text = if (!on && tool.id in Outlet.off()) (if (tool.id in Outlet.out()) "Hangs in the outlet, off" else "Plugged in, but off") else plug.status()
             (r.background as android.graphics.drawable.GradientDrawable).setColor(if (on) c.on else c.card)
             state.setTextColor(if (on) c.onOn else c.ink)
         }

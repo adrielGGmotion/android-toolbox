@@ -135,7 +135,8 @@ class MainActivity : Screen() {
         val going = Outlet.going
         rocker.set(going ?: (powered - Held.firm).isNotEmpty(), (now - Held.firm).isNotEmpty())
         fun lit(id: String) = going ?: (id in powered)
-        if (old != null && now.toSet() == old.toSet()) { sockets.forEach { (id, s) -> s.live = lit(id) }; return }
+        val gone = Outlet.out() - powered
+        if (old != null && now.toSet() == old.toSet()) { sockets.forEach { (id, s) -> s.live = lit(id) && id !in gone; s.out = id in gone }; return }
         sockets.clear()
         strip.removeAllViews()
         strip.addView(rocker)
@@ -143,9 +144,11 @@ class MainActivity : Screen() {
         plugged = ordered
         ordered.forEachIndexed { i, id ->
             val tool = Toolbox.of(id) ?: return@forEachIndexed
-            strip.addView(StripSocket(this, c, tool, i, old != null && id !in old) { flip(tool, false) }.apply {
-                setOnClickListener { ToolActivity.open(this@MainActivity, id, it) }
-                live = lit(id)
+            strip.addView(StripSocket(this, c, tool, i, old != null && id !in old) { remove(tool) }.apply {
+                setOnClickListener { tap(tool, this) }
+                setOnLongClickListener { ToolActivity.open(this@MainActivity, id, it); true }
+                this.out = id in gone
+                live = lit(id) && !this.out
                 sockets[id] = this
             })
         }
@@ -153,6 +156,27 @@ class MainActivity : Screen() {
         hint.text = if (now.isEmpty()) "Tap a socket below to plug something in" else ""
         hint.visibility = if (now.isEmpty()) View.VISIBLE else View.GONE
     }
+
+    /** A tap pulls the plug out but leaves it hanging there, and the next tap puts it back. */
+    private fun tap(tool: Tool, s: StripSocket) {
+        if (Outlet.going != null) return
+        val on = tool.plug?.isOn() == true
+        s.thunk(!on)
+        if (!on) return flip(tool, true)
+        fun pop() = Work.io {
+            val r = Outlet.pop(tool.id)
+            Bus.report(r)
+            if (r.ok && r.msg == null && !home.getBoolean("knows_pop", false)) {
+                home.edit().putBoolean("knows_pop", true).apply()
+                Bus.say("${tool.name} is off. Tap to plug it back in, or pull it down to remove it.")
+            }
+        }
+        // The lock wants to know that it's you.
+        if (tool.id == "lock" && AppLock.secure) Ask(this, "Turn off App lock", null) { ok -> if (ok) { AppLock.proven(); pop() } }.start() else pop()
+    }
+
+    /** Pulled down all the way: off, and gone from the strip. */
+    private fun remove(tool: Tool) { if (tool.plug?.isOn() == true) flip(tool, false) else Work.io { Outlet.forget(tool.id); Bus.changed() } }
 
     private fun press() {
         if (Outlet.going != null) return

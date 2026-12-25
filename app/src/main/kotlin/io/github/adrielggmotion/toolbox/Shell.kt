@@ -185,6 +185,9 @@ object Shell {
     /** Leaves one surface of this app out of screenshots and recordings. */
     fun ghost(s: android.view.SurfaceControl): Boolean = call(ShellService.GHOST, { s.writeToParcel(it, 0) }) { it.readInt() == 1 } ?: false
 
+    /** Watches for fingerprint questions, and knows about the lock screen. How many questions it saw, and what the screen said. */
+    fun finger(watch: Boolean, locked: Boolean): Pair<Int, String>? = call(ShellService.FINGER, { it.writeInt(if (watch) 1 else 0); it.writeInt(if (locked) 1 else 0) }) { it.readInt() to it.readString().orEmpty() }
+
     /** 0 when Shizuku was started with root, 2000 when it came from adb. */
     val uid: Int get() = try { Shizuku.getUid() } catch (_: Exception) { -1 }
 

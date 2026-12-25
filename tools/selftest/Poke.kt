@@ -27,6 +27,17 @@ class Poke : BroadcastReceiver() {
                     val from = System.nanoTime(); Shell.close(); if (it % 2 == 1) Thread.sleep(30)
                     b.append("race ${Shell.run("echo hi").text.trim()} ${(System.nanoTime() - from) / 1_000_000}ms; "); Log.i("POKE", "$b")
                 }
+                i.getStringExtra("finger")?.let { Finger.fits = true; Finger.way = it; Held.resume(); b.append("finger ${Finger.on} ${Finger.at.toList()} ${Finger.source} seen ${Finger.seen} said ${Finger.said}; ") }
+                i.getStringExtra("lock")?.let { b.append("lock ${Shell.finger(true, it == "1")}; ") }
+                if (i.hasExtra("care")) Work.ui { b.append(if (i.getStringExtra("care") == "neck") Neck.show() else Breaks.show()) }
+                if (i.hasExtra("hand")) {
+                    // Numbers like a real sensor gives: in a hand, on a table, in bed.
+                    val r = java.util.Random(4)
+                    fun feel(x: Float, y: Float, z: Float, shake: Float) = Neck.Hand().also { h -> val n = { r.nextGaussian().toFloat() * shake }; repeat(60) { h.feel(x + n(), y + n(), z + n()) } }.let { "flat ${it.flat.toInt()} held ${it.held}" }
+                    val op = "{[7] com.android.server.biometrics.sensors.fingerprint.aidl.FingerprintAuthenticationClient@1, proto=3, owner=bank}"
+                    b.append(listOf("[Started] $op", "[Finishing] $op", "[Added] $op", "[Focus entering 1 com.samsung.android.biometrics.app.setting,reason=x]", "[Focus entering 1 com.bank/.Main,reason=Fingerprint]", "[Started] {[8] FaceAuthenticationClient}").joinToString(" ") { "${FingerWatch.means(it)}" } + "; ")
+                    b.append("up ${feel(0f, 9.3f, 3f, .08f)}; low ${feel(.3f, 3f, 9.3f, .08f)}; side ${feel(9f, .4f, 3.6f, .08f)}; table ${feel(0f, .05f, 9.8f, .008f)}; bed ${feel(0f, 5f, -8.4f, .08f)}; ")
+                }
                 i.getStringExtra("refs")?.let { b.append(refs(it)) }
                 i.getStringExtra("off")?.split(' ')?.forEach { b.append("off $it ${Plugs.of(it)!!.turn(false).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }
                 i.getStringExtra("on")?.split(' ')?.forEach { b.append("on $it ${Plugs.of(it)!!.turn(true).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }
@@ -35,10 +46,11 @@ class Poke : BroadcastReceiver() {
                         "cut" -> Outlet.cut(emptyList()).let { r -> b.append("cut ${r.ok} ${r.msg}; ") }
                         "power" -> Outlet.power().let { (r, ask) -> b.append("power ${r.ok} ${r.msg ?: ""} ask $ask; ") }
                         "mode" -> { Modes.flip(Modes.all().first { m -> m.id == "stars" }); Work.io { Log.i("POKE", "after mode ${Modes.active} sleeping=${Modes.sleeping} on=${Plugs.on().map { p -> p.id }} off=${Outlet.off()}") } }
+                        in Plugs.list().map { p -> p.id } -> Outlet.pop(it).let { r -> b.append("pop $it ${r.ok} ${r.msg}; ") }
                         "clear" -> Plugs.unplugAll().let { r -> b.append("clear ${r.ok} ${r.msg}; ") }
                         else -> {}
                     }
-                    b.append("on=${Plugs.on().map { p -> p.id }} off=${Outlet.off()} plugged=${Plugs.plugged().map { p -> p.id }} ledger=${Ledger.all().map { e -> e.id }} mode=${Modes.active} sleeping=${Modes.sleeping}; ")
+                    b.append("on=${Plugs.on().map { p -> p.id }} off=${Outlet.off()} out=${Outlet.out()} plugged=${Plugs.plugged().map { p -> p.id }} ledger=${Ledger.all().map { e -> e.id }} mode=${Modes.active} sleeping=${Modes.sleeping}; ")
                 }
                 i.getStringExtra("act")?.let { b.append("act ${Tiles.actions[it]!!().let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }
                 i.getStringExtra("say")?.split(' ')?.forEach { b.append("$it=${Plugs.of(it)!!.isOn()} ${Plugs.of(it)!!.status()}; ") }

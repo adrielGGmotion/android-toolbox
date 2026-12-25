@@ -160,6 +160,8 @@ object Plugs {
             val s = c.int("seconds", 1800)
             put("Screen timeout", Sys.SYSTEM, "screen_off_timeout", if (s <= 0) Int.MAX_VALUE.toString() else (s * 1000L).toString())
         },
+        HeldPlug("breaks") { ((Breaks.left + 59_999) / 60_000).let { "Next in $it min" } },
+        HeldPlug("neck") { c -> "After ${c.int("after", 10)} min" },
         HeldPlug("awake") { if (it.int("minutes", 30) == 0) "Until you stop it" else "${Awake.minutesLeft} min left" },
         HeldPlug("rotate") { c -> rotations.firstOrNull { it.first == c.int("way", rotations[1].first) }?.second ?: "On" },
         HeldPlug("shield") { "${it.int("width", 10)} dp sides" },

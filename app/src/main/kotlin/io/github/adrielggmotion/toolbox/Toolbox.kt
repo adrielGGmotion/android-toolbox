@@ -96,6 +96,10 @@ object Toolbox {
             Need.SYSTEM, "auto adaptive level lock", Page::exactBrightness),
         Tool("easy", Group.SCREEN, "Easy reading", "Bold, sharp and calm, in one switch", R.drawable.ic_visibility,
             Need.SECURE, "contrast accessibility bold elderly", Page::easyReading),
+        Tool("breaks", Group.SCREEN, "Eye breaks", "Every 20 minutes, look far for 20 seconds", R.drawable.ic_eyeglasses,
+            Need.DRAW, "20-20-20 rest eyes reminder timer tired strain health look away", Page::eyeBreaks),
+        Tool("neck", Group.SCREEN, "Neck check", "A nudge when you look down for long", R.drawable.ic_self_improvement,
+            Need.DRAW, "posture reminder head health tilt back", Page::neckCheck),
         Tool("awake", Group.SCREEN, "Keep awake", "On until the coffee wears off", R.drawable.ic_coffee,
             Need.NOTHING, "caffeine screen on timer", Page::keepAwake),
         Tool("rotate", Group.SCREEN, "Force rotation", "Turns even the apps that refuse", R.drawable.ic_mobile_rotate,
@@ -113,6 +117,8 @@ object Toolbox {
 
         Tool("shot", Group.SCREEN, "Clean screenshot", "Without dots and filters", R.drawable.ic_screenshot_monitor,
             Need.SHIZUKU, "capture picture pixel", Page::cleanShot),
+        Tool("finger", Group.SCREEN, "Fingerprint spot", "Your finger still reads under a filter", R.drawable.ic_fingerprint,
+            Need.SHIZUKU, "fingerprint reader sensor unlock filter udfps biometric", Page::fingerSpot),
         Tool("filters", Group.SCREEN, "Filter check", "How filters work on this phone", R.drawable.ic_visibility,
             Need.NOTHING, "report test method way root samsung", Page::filterCheck),
 

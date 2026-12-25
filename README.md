@@ -1,6 +1,6 @@
 # Android Toolbox
 
-130 small tools for Android in one app: screen filters, hidden switches, sound, network and a few tricks. Many use [Shizuku](https://shizuku.rikka.app), so they need no root.
+133 small tools for Android in one app: screen filters, hidden switches, sound, network and a few tricks. Many use [Shizuku](https://shizuku.rikka.app), so they need no root.
 
 No internet permission, no trackers, no ads. When no tool is on, nothing of it runs in the background.
 
@@ -19,14 +19,14 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 </p>
 
 - **Real filters.** They change the colors of the whole screen, and stay out of screenshots where Android lets them.
-- **An outlet.** What is on hangs from it. One switch turns it all off, and the same switch brings it back.
+- **An outlet.** What is on hangs from it. One switch turns it all off, and the same switch brings it back. Tap one plug to pull it out, tap again to put it back.
 - **A way out.** Volume Up, Up, Down, Up turns everything off, even when the app is stuck.
 - **Your colors.** Material You, light and dark.
 
 ## All tools
 
 <details>
-<summary><b>Screen</b>, 33 tools</summary>
+<summary><b>Screen</b>, 36 tools</summary>
 
 - **Red lamp**: only red light, for eyes used to the dark
 - **Pixel dots**: rests part of an OLED screen
@@ -52,6 +52,8 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 - **Screen timeout**: any time you like, even never
 - **Exact brightness**: one number that stays
 - **Easy reading**: bold, sharp and calm, in one switch
+- **Eye breaks**: every 20 minutes, look far for 20 seconds
+- **Neck check**: a nudge when you look down for long
 - **Keep awake**: on until the coffee wears off
 - **Force rotation**: turns even the apps that refuse
 - **Palm guard**: ignores touches on the edges
@@ -60,6 +62,7 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 - **Color picker**: the exact color of any pixel
 - **Ruler**: real centimeters on the screen
 - **Clean screenshot**: without dots and filters
+- **Fingerprint spot**: your finger still reads under a filter
 - **Filter check**: how filters work on this phone
 
 </details>
@@ -214,7 +217,7 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 
 ## App lock
 
-It puts a screen with Android's own lock prompt on top of the app. The locked app is never closed, and leaving without unlocking always goes home. The outlet, modes, rules and the way out can't turn it off.
+It puts a screen with Android's own lock prompt on top of the app. The locked app is never closed, and leaving without unlocking always goes home. The main switch, modes, rules and the way out can't turn it off, and pulling its plug asks for the lock first.
 
 It stops curious people, not someone who knows Android: force stopping or removing this app ends it, and it needs Shizuku to run. The app can show for a blink, and notifications, recent apps and split screen aren't covered.
 
@@ -222,6 +225,7 @@ It stops curious people, not someone who knows Android: force stopping or removi
 
 - Every changed setting is remembered with its old value. See **Settings**, "What I changed".
 - The switch on the outlet turns all tools off and puts all of it back, but leaves them plugged in. Press it again and the same tools come back.
+- Tap a plug to turn off that tool alone. It hangs there until you tap it again. Pull it down to remove it, or hold it to open the tool.
 - **Unplug everything** does the same and also empties the outlet. Hold the switch, or find it in Settings.
 - Resolution, Display size and Shrink ask if you can still read the screen. With no answer in 12 seconds they go back alone, even if the app dies.
 - Unplug everything before you uninstall the app. Android won't put changed settings back by itself.
@@ -239,6 +243,8 @@ Filters change the real colors, in one of these ways, best first. **Filter check
 3. In the screen driver, only with root.
 
 Pixel dots, textures, grid lines and the like are layers of their own, and stay out of screenshots too.
+
+A fingerprint reader under the screen sees the finger by the light of the screen, so a filter can blind it. On the lock screen, and while an app asks for a finger, a second live copy without colors shows through a round window right there (`Finger.kt`). Android's log says when an app asks.
 
 Without Shizuku, Red lamp, Extra dim, Color lens and Pixel dots use a normal overlay. Android limits how strong an overlay may be, so touches still pass.
 
@@ -262,7 +268,9 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 | `Plugs.kt` | What each switch does |
 | `ScreenEngine.kt`, `ShellService.kt` | Run as the shell user, inside Shizuku |
 | `Held.kt` | Filters and overlays that stay on |
-| `Outlet.kt` | The main switch: everything off, but still plugged in |
+| `Outlet.kt` | The main switch and single plugs: off, but still plugged in |
+| `Finger.kt` | The clear spot over the fingerprint reader |
+| `Care.kt` | Eye breaks and the neck check |
 | `Ledger.kt` | Old values, for going back |
 | `Rescue.kt`, `assets/keys.sh` | The way out on the volume buttons |
 | `Lock.kt` | App lock |

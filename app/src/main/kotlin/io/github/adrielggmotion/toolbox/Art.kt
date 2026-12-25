@@ -210,6 +210,20 @@ class StripSocket(c: Context, private val colors: Colors, private val tool: Tool
     private val box = RectF()
     private val cable = Path()
     private var drop = if (fresh && motionAllowed()) 1f else 0f
+    private var from = 0f
+    private var held = false
+    private val hold = Runnable { held = true; isPressed = false; performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); performLongClick() }
+
+    /** Pulled out with a tap. The plug hangs under its socket until it's put back. */
+    var out = false
+        set(v) {
+            if (field == v) return
+            field = v
+            say()
+            if (!isLaidOut) { drop = rest; invalidate() } else { glide(rest, if (v) 300 else 240); postDelayed({ swing(if (index % 2 == 0) .6f else -.6f) }, 90) }
+        }
+    private val rest get() = if (out) OUT else 0f
+    private fun say() { if (tool != null) contentDescription = "${tool.name}, " + if (out) "pulled out" else if (live) "plugged in" else "plugged in, off" }
     private var downY = 0f
     private var downX = 0f
     private var dragging = false
@@ -225,16 +239,16 @@ class StripSocket(c: Context, private val colors: Colors, private val tool: Tool
     }
     private fun again() { removeCallbacks(blink); if (tool == null) postDelayed(blink, 2600L + (Math.random() * 7000).toLong()) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) again() else removeCallbacks(blink) }
-    override fun onDetachedFromWindow() { removeCallbacks(blink); super.onDetachedFromWindow() }
+    override fun onDetachedFromWindow() { removeCallbacks(blink); removeCallbacks(hold); super.onDetachedFromWindow() }
 
     fun swing(force: Float) = sway.push(force)
 
     /** Without power the plug stays in its socket, but pale. */
     var live = true
         set(v) {
-            if (tool != null) contentDescription = "${tool.name}, plugged in" + if (v) "" else ", off"
             if (field == v) return
             field = v
+            say()
             if (!isLaidOut || !motionAllowed()) { power = if (v) 1f else 0f; invalidate(); return }
             // One after the other, like the lights in a hall.
             ValueAnimator.ofFloat(power, if (v) 1f else 0f).apply { duration = 260; startDelay = 55L * index.coerceAtMost(8); addUpdateListener { power = it.animatedValue as Float; invalidate() }; start() }
@@ -244,22 +258,38 @@ class StripSocket(c: Context, private val colors: Colors, private val tool: Tool
     init {
         if (tool == null) importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         else {
-            contentDescription = "${tool.name}, plugged in"
+            say()
             isFocusable = true
             role("android.widget.Button")
+            // Pulling is hard to do with a screen reader.
+            addAccessibilityAction("Remove from the outlet")
+        }
+    }
+
+    private fun addAccessibilityAction(label: String) {
+        accessibilityDelegate = object : AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(v: View, i: android.view.accessibility.AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(v, i)
+                i.className = "android.widget.Button"
+                i.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(R.drawable.ic_close, label))
+            }
+            override fun performAccessibilityAction(v: View, action: Int, args: android.os.Bundle?): Boolean {
+                if (action == R.drawable.ic_close) { pulled(); return true }
+                return super.performAccessibilityAction(v, action, args)
+            }
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (drop > 0f) { glide(0f, 420); postDelayed({ swing(.7f) }, 260) }
+        if (drop > rest) { glide(rest, 420); postDelayed({ swing(.7f) }, 260) }
     }
 
     private fun glide(to: Float, ms: Long, end: () -> Unit = {}) {
         ValueAnimator.ofFloat(drop, to).apply {
             duration = if (motionAllowed()) ms else 0
-            interpolator = if (to == 0f) spring else ease
-            addUpdateListener { drop = it.animatedValue as Float; invalidate(); if (to != 0f && drop == to) end() }
+            interpolator = if (to == 1f) ease else spring
+            addUpdateListener { drop = it.animatedValue as Float; invalidate(); if (to == 1f && drop == to) end() }
             start()
         }
     }
@@ -304,7 +334,8 @@ class StripSocket(c: Context, private val colors: Colors, private val tool: Tool
         glyph.setBounds((cx - g / 2).toInt(), (box.centerY() - g / 2).toInt(), (cx + g / 2).toInt(), (box.centerY() + g / 2).toInt())
         glyph.draw(canvas)
         val label = android.text.TextUtils.ellipsize(tool.name, android.text.TextPaint(name), width - dpf(6), android.text.TextUtils.TruncateAt.END).toString()
-        name.alpha = ((1 - drop.coerceIn(0f, 1f)) * (.6f + .4f * power) * 255).toInt()
+        // The name stays while the plug only hangs there.
+        name.alpha = ((1 - ((drop - rest) / (1 - rest)).coerceIn(0f, 1f)) * (.6f + .4f * power) * 255).toInt()
         canvas.drawText(label, cx, top - dpf(9), name)
     }
 
@@ -313,36 +344,42 @@ class StripSocket(c: Context, private val colors: Colors, private val tool: Tool
         if (tool == null) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downY = e.y; downX = e.x; dragging = false; isPressed = true
+                downY = e.y; downX = e.x; dragging = false; held = false; isPressed = true; from = drop
+                postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout().toLong())
                 // The page and the strip can both scroll, so they wait until it's clear that this isn't a pull.
                 parent.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
+                if (held) return true
                 val d = e.y - downY
+                if (kotlin.math.hypot(d, e.x - downX) > dp(8)) removeCallbacks(hold)
                 val side = kotlin.math.abs(e.x - downX)
                 if (!dragging && d > dp(8) && d > side) dragging = true
                 else if (!dragging && (d < -dp(8) || side > dp(8))) parent.requestDisallowInterceptTouchEvent(false)
                 if (dragging) {
                     val before = drop
-                    drop = (d / dpf(96)).coerceIn(0f, 1f)
-                    if (before < PULL && drop >= PULL) thunk(false)
+                    drop = (from + d / dpf(96)).coerceIn(0f, 1f)
+                    if (before < pull && drop >= pull) thunk(false)
                     invalidate()
                 }
             }
             MotionEvent.ACTION_UP -> {
                 isPressed = false
-                if (!dragging) performClick() else if (drop >= PULL) glide(1f, 120) { pulled() } else glide(0f, 260)
+                removeCallbacks(hold)
+                if (held) {} else if (!dragging) performClick() else if (drop >= pull) glide(1f, 120) { pulled() } else glide(rest, 260)
             }
-            MotionEvent.ACTION_CANCEL -> { isPressed = false; glide(0f, 260) }
+            MotionEvent.ACTION_CANCEL -> { isPressed = false; removeCallbacks(hold); if (!held) glide(rest, 260) }
         }
         return true
     }
+    private val pull get() = rest + (1 - rest) * PULL
 
     companion object {
         const val HEIGHT = 170
         const val BAR_TOP = 30
         const val BAR_H = 80
         private const val PULL = .42f
+        private const val OUT = .5f
     }
 }
 

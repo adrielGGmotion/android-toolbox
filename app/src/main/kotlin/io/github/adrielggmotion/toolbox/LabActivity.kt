@@ -43,6 +43,7 @@ class LabActivity : Screen() {
             "clock" -> { bright(Cfg("clock").int("light", 6) / 100f); root.addView(NightClockView(this).apply { setOnClickListener { finish() } }) }
             "ruler" -> root.addView(RulerView(this))
             "level" -> root.addView(LevelView(this))
+            "finger" -> root.addView(FingerPlace(this))
             "eye" -> EyeView.load()?.let { root.addView(EyeView(this, it)) } ?: finish()
             else -> flat(listOf(Color.WHITE, Color.RED, Color.GREEN, Color.BLUE, Color.BLACK), "Tap for the next color")
         }
