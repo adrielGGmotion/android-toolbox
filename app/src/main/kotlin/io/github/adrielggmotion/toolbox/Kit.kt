@@ -413,6 +413,8 @@ class SocketIcon(c: Context, private val colors: Colors, res: Int) : View(c) {
 
 /** Centered words with an icon right beside them, however wide the button is. */
 class IconText(c: Context, private val art: Drawable?) : TextView(c) {
+    fun tint(color: Int) { art?.setTint(color) }
+
     override fun onDraw(canvas: Canvas) {
         val words = layout
         if (art == null || words == null) return super.onDraw(canvas)

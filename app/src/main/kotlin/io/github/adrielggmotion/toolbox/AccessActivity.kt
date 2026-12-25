@@ -15,11 +15,13 @@ import android.widget.ScrollView
 /** What the app may do, what it has changed, and a few options. */
 class AccessActivity : Screen() {
     private lateinit var body: LinearLayout
+    private lateinit var me: MeCard
+    private var met = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         body = column()
-        root.addView(ScrollView(this).apply { addView(body); isVerticalScrollBarEnabled = false }, FrameLayout.LayoutParams(FILL, FILL))
+        root.addView(ScrollView(this).apply { addView(body); isVerticalScrollBarEnabled = false; setOnScrollChangeListener { _, _, _, _, _ -> if (::me.isInitialized) me.grow() } }, FrameLayout.LayoutParams(FILL, FILL))
     }
 
     override fun onInsets() = body.setPadding(dp(20), insetTop + dp(8), dp(20), insetBottom + dp(40))
@@ -66,6 +68,10 @@ class AccessActivity : Screen() {
         head("About")
         body.wide(text("Android Toolbox ${BuildInfo.NAME}. No internet permission, no trackers, no ads.", 15, 400, c.soft), 8)
         body.wide(text("Font: Gabarito by Naipe Foundry (OFL). Icons: Material Symbols by Google (Apache 2.0). Shizuku API by RikkaW (MIT).", 15, 400, c.soft), 8)
+
+        head("Made by")
+        me = MeCard(this, met) { met = true }
+        body.wide(me, 14)
     }
 
     private fun shizuku() {
