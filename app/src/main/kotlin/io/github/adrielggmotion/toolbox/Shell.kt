@@ -164,7 +164,11 @@ object Shell {
         }
     }
 
+    /** Only the test build sets this: it answers in the phone's place, with lists from other phones. */
+    var stand: ((String) -> String?)? = null
+
     fun run(cmd: String, timeoutMs: Int = 20_000): Out {
+        stand?.invoke(cmd)?.let { return Out(0, it, "") }
         val out = call(ShellService.EXEC, { it.writeString(cmd); it.writeInt(timeoutMs) }) {
             Out(it.readInt(), String(it.createByteArray()!!), String(it.createByteArray()!!))
         }

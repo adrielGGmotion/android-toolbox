@@ -429,7 +429,7 @@ fun Page.dataEaters() {
                 while (s.hasNextBucket()) { s.getNextBucket(b); m[b.uid] = (m[b.uid] ?: 0) + b.rxBytes + b.txBytes }
                 s.close()
             } catch (_: Exception) {}
-            m.entries.filter { it.value > 50_000 && it.key >= 10000 }.sortedByDescending { it.value }.mapNotNull { e -> a.packageManager.getPackagesForUid(e.key)?.firstOrNull()?.let { it to e.value } }.take(16)
+            m.entries.filter { it.value > 50_000 && it.key >= 10000 }.sortedByDescending { it.value }.mapNotNull { e -> Apps.owner(e.key)?.let { it.first to e.value } }.take(16)
         }) { l ->
             if (l.isEmpty()) { list.removeAllViews(); list.addView(a.text("Nothing used here.", 15, 400, c.soft)) }
             else bars(list, l.map { Triple(it.first, it.second.toDouble(), android.text.format.Formatter.formatShortFileSize(a, it.second)) })
@@ -460,7 +460,7 @@ fun Page.appSizes() {
         box.visibility = android.view.View.VISIBLE
         Work.load({
             val sm = a.getSystemService(StorageStatsManager::class.java)
-            Apps.list().mapNotNull { i -> try { sm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, i.pkg, Process.myUserHandle()).let { i.pkg to longArrayOf(it.appBytes, it.getDataBytes(), it.getCacheBytes()) } } catch (_: Exception) { null } }
+            (Apps.packages() - a.packageName).mapNotNull { i -> try { sm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, i, Process.myUserHandle()).let { i to longArrayOf(it.appBytes, it.getDataBytes(), it.getCacheBytes()) } } catch (_: Exception) { null } }
         }) { all = it; loaded = true; show() }
     }
     pickThen("by", "all", listOf("all" to "Everything", "app" to "The app", "data" to "Its data", "cache" to "Its cache")) { show() }

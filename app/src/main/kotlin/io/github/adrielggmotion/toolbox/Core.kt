@@ -64,8 +64,16 @@ object Work {
 
     fun <T> load(read: () -> T, show: (T) -> Unit) = slow {
         val value = read()
-        ui { show(value) }
+        // A page that trips over a strange list says so. It doesn't take the app down.
+        ui { guard { show(value) } }
     }
+
+    /**
+     * The files of other apps stay open until the next clean up of memory, and the heap here is so small that Android
+     * sees no reason for one. After reading names and icons, ask for it.
+     */
+    fun tidySoon() { main.removeCallbacks(tidy); main.postDelayed(tidy, 1200) }
+    private val tidy = Runnable { slow { Runtime.getRuntime().gc() } }
 
     private fun guard(block: () -> Unit) = try {
         block()
@@ -145,6 +153,6 @@ fun Float.trim(): String = if (this == toInt().toFloat()) toInt().toString() els
 
 /** Keep these two the same as in build.gradle.kts and tools/build.sh. */
 object BuildInfo {
-    const val NAME = "1.9"
-    const val CODE = 11
+    const val NAME = "1.10"
+    const val CODE = 12
 }

@@ -49,6 +49,30 @@ class Poke : BroadcastReceiver() {
                     }
                     System.gc(); b.append("kept ${kept.size} $how; ")
                 }
+                // Lists like the ones from a phone that is in use: normal apps, a second profile, a Samsung Secure Folder, an app that is gone.
+                if (i.hasExtra("busy")) {
+                    val uids = listOf(0, 1000, 2000, 10055, 10059, 10987, 99123, 1010055, 9510087, 15010234, 20055, 50001)
+                    Shell.stand = { cmd ->
+                        when {
+                            "batterystats" in cmd -> "9,0,l,pwi,scrn,81.2,1,0,0\n9,0,l,pwi,wifi,12.1,0,0,0\n" + uids.mapIndexed { n, u -> "9,$u,l,pwi,uid,${90f / (n + 1)},1,0,0" }.joinToString("\n")
+                            "/proc/net/tcp" in cmd -> uids.mapIndexed { n, u -> "  $n: 0202000A:15B3 ${"%02X".format(n + 9)}02A8C0:01BB 01 00000000:00000000 00:00000000 00000000 $u 0 36266 3 0000 20 5 33 10 9" }.joinToString("\n") + "\n   9: 0000000000000000FFFF00000F02000A:15B3 B80D0120000000000000000001000000:1F90 01 0:0 0:0 0 10055 0 1 1 0 0 0 0 0"
+                            "dumpsys power" in cmd -> uids.joinToString("\n") { "  PARTIAL_WAKE_LOCK 'tag$it' ACQ=-1s (uid=$it pid=1)" }
+                            else -> null
+                        }
+                    }
+                    b.append("busy; ")
+                }
+                if (i.hasExtra("mute")) { Shell.stand = { if ("meminfo" in it) "" else null }; b.append("mute; ") }
+                // What a phone looks like after a few days of trying things.
+                if (i.hasExtra("changes")) {
+                    val l = org.json.JSONArray()
+                    fun one(tool: String, id: String, label: String, before: String?, table: String? = "global") = l.put(org.json.JSONObject().put("tool", tool).put("id", id).put("label", label).put("undo", org.json.JSONArray().put("true")).put("boot", -1).apply { if (table != null) put("table", table).put("key", "toolbox_test_$id"); if (before != null) put("before", before) })
+                    for (n in listOf("Window animations", "Transitions", "Animator length")) one("anim", "a$n".replace(" ", ""), n, "1.0")
+                    one("rest", "rest/a", "Strict: Walpy", null, null)
+                    for (n in listOf("Internet check", "Check address", "Check address, plain", "Check address, spare")) one("check", "c$n".replace(" ", "").replace(",", ""), n, null)
+                    one("plane", "plane", "What airplane mode turns off", "cell,bluetooth,uwb,wifi,wimax"); one("dns", "dns", "Private DNS", null); one("look_dim", "dim1", "Extra dim", "0", "secure"); one("look_dim", "dim2", "Extra dim", "20", "secure"); one("taps", "taps", "Show taps", "0", "system")
+                    app.getSharedPreferences("ledger", 0).edit().putString("entries", l.toString()).commit(); b.append("changes ${l.length()}; ")
+                }
                 i.getStringExtra("refs")?.let { b.append(refs(it)) }
                 i.getStringExtra("off")?.split(' ')?.forEach { b.append("off $it ${Plugs.of(it)!!.turn(false).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }
                 i.getStringExtra("on")?.split(' ')?.forEach { b.append("on $it ${Plugs.of(it)!!.turn(true).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }

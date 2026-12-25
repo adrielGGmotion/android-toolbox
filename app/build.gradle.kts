@@ -12,8 +12,8 @@ android {
         minSdk = 31
         targetSdk = 36
         // Keep in step with BuildInfo in Core.kt and with tools/build.sh.
-        versionCode = 11
-        versionName = "1.9"
+        versionCode = 12
+        versionName = "1.10"
     }
 
     signingConfigs {

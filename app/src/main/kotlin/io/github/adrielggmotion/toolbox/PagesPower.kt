@@ -93,10 +93,11 @@ fun Page.batteryEaters() {
         val top = shown.firstOrNull()?.mah ?: 1f
         sum.text = if (shown.isEmpty()) "Nothing worth showing yet. Android starts counting again after each full charge." else "Since the last full charge"
         for (e in shown) {
-            val pkg = if (e.uid % 100000 >= 10000) a.packageManager.getPackagesForUid(e.uid)?.firstOrNull() else null
-            val line = "%.1f mAh".format(e.mah)
+            val who = Apps.owner(e.uid)
+            val pkg = who?.first
+            val line = "%.1f mAh".format(e.mah) + if (who?.second == true) ", in another profile" else ""
             if (pkg != null) list.addView(appRow(pkg, line) { a.open(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$pkg"))) })
-            else list.wide(a.column { addView(a.text(if (e.uid == 0) "Android's core" else if (e.uid == 2000) "Shizuku or adb" else "Android", 16, 600)); addView(a.text(line, 14, 400, c.soft)) }, 8)
+            else list.addView(partRow(e.uid, line))
             list.barUnder(BarView(a, e.mah / top, c.main, c.cardHigh))
         }
         val names = mapOf("scrn" to "Screen", "cell" to "Mobile signal", "wifi" to "Wi-Fi", "blue" to "Bluetooth", "camera" to "Camera", "cpu" to "Processor", "audio" to "Sound", "video" to "Video", "flashlight" to "Flashlight", "gnss" to "GPS", "ambi" to "Always on display")
@@ -127,13 +128,13 @@ fun Page.whoIsAwake() {
             later.removeAllViews()
             if (l.isEmpty()) list.addView(a.text("Nobody. It can sleep as soon as the screen is off.", 15, 400, c.soft))
             for ((uid, tag) in l) {
-                val pkg = if (uid % 100000 >= 10000) a.packageManager.getPackagesForUid(uid)?.firstOrNull() else null
-                if (pkg != null) list.addView(appRow(pkg, tag)) else list.wide(a.column { addView(a.text("Android", 16, 600)); addView(a.text(tag, 14, 400, c.soft)) }, 8)
+                val who = Apps.owner(uid)
+                if (who != null) list.addView(appRow(who.first, if (who.second) "In another profile. $tag" else tag)) else list.addView(partRow(uid, tag))
             }
             if (w.isEmpty()) later.addView(a.text("No alarms planned.", 15, 400, c.soft))
             for ((p, n) in w) {
                 val line = "$n ${if (n == 1) "alarm" else "alarms"} planned"
-                if (p != "android" && Apps.installed(p)) later.addView(appRow(p, line)) else later.wide(a.column { addView(a.text("Android", 16, 600)); addView(a.text(line, 14, 400, c.soft)) }, 8)
+                if (p != "android" && Apps.installed(p)) later.addView(appRow(p, line)) else later.addView(partRow(1000, line))
             }
         }
     }

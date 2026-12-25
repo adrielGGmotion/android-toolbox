@@ -36,7 +36,22 @@ object Apps {
             .filter { it.packageName != app.packageName }
             .map { AppItem(it.packageName, pm.getApplicationLabel(it).toString(), it.flags and ApplicationInfo.FLAG_SYSTEM != 0, it.packageName in open, isGame(it)) }
             .sortedBy { it.label.lowercase() }
+            .also { Work.tidySoon() }
     }
+
+    /** Only the names Android uses. Much lighter than [list], which has to open every app. */
+    fun packages(): Set<String> = app.packageManager.getInstalledApplications(PackageManager.MATCH_DISABLED_COMPONENTS).map { it.packageName }.toSet()
+
+    /** An app by its number, and if it's the copy in another profile. Android doesn't say who that is, but the last five digits are the same for both. */
+    fun owner(uid: Int): Pair<String, Boolean>? {
+        fun ask(u: Int) = try { app.packageManager.getPackagesForUid(u)?.firstOrNull() } catch (_: SecurityException) { null }
+        if (uid % 100_000 < 10_000) return null
+        val mine = android.os.Process.myUid() / 100_000
+        return if (uid / 100_000 == mine) ask(uid)?.let { it to false } else ask(mine * 100_000 + uid % 100_000)?.let { it to true }
+    }
+
+    /** What to call a number that is no app of this profile. */
+    fun ownerless(uid: Int) = when { uid == 0 -> "Android's core"; uid == 2000 -> "Shizuku or adb"; uid % 100_000 !in 10_000..19_999 -> "Android"; uid >= 100_000 -> "An app in another profile"; else -> "An app that is gone" }
 
     @Suppress("DEPRECATION")
     private fun isGame(i: ApplicationInfo) = i.category == ApplicationInfo.CATEGORY_GAME || i.flags and ApplicationInfo.FLAG_IS_GAME != 0
@@ -60,6 +75,7 @@ object Apps {
             d to try { small(d, dp(size)) } catch (_: IllegalArgumentException) { null } // A picture that only the graphics chip can read.
         }) { (d, b) ->
             if (b != null) icons.put(key, b)
+            Work.tidySoon()
             if (into.tag == key) if (b != null) into.setImageBitmap(b) else into.setImageDrawable(d)
         }
     }
@@ -246,6 +262,15 @@ fun Page.appRow(pkg: String, line: String?, end: View? = null, click: (() -> Uni
     }, LinearLayout.LayoutParams(0, WRAP, 1f))
     end?.let { addView(it) }
     click?.let { f -> background = pressable(null, c.ink, 16); setOnClickListener { f() } }
+}
+
+/** The same row for a part of the phone that isn't an app. */
+fun Page.partRow(uid: Int, line: String): View = a.row {
+    setPadding(0, dp(6), 0, dp(6))
+    minimumHeight = dp(56)
+    addView(a.icon(R.drawable.ic_adb, c.soft, 40).apply { background = round(c.cardHigh, 12); setPadding(dp(9), dp(9), dp(9), dp(9)) })
+    gap(14)
+    addView(a.column { addView(a.text(Apps.ownerless(uid), 16, 600)); addView(a.text(line, 14, 400, c.soft)) }, LinearLayout.LayoutParams(0, WRAP, 1f))
 }
 
 /** Freezes the picked apps, and thaws them on the way back. */

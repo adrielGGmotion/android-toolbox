@@ -155,7 +155,11 @@ class AccessActivity : Screen() {
         }, c.second)).line(press("Practice", R.drawable.ic_touch_app) { Rescue.show(this) }), 12)
     }
 
-    /** The honest list: every setting this app has touched, with its old value. */
+    // What is unfolded in the list of changes. It stays that way when something is put back.
+    private val open = HashSet<String>()
+    private var every = false
+
+    /** The honest list: every setting this app has touched, with its old value. One line for each tool, or it gets as long as the phone. */
     private fun changes() {
         head("What I changed")
         val all = Ledger.all()
@@ -164,14 +168,58 @@ class AccessActivity : Screen() {
             return
         }
         val group = Cards(this)
-        for (e in all.reversed()) {
-            val tool = Toolbox.of(e.tool)
-            group.line(Piece(line(tool?.icon ?: R.drawable.ic_tune, e.label, "${tool?.name ?: "Filters"}. " + if (e.table == null) "Can be undone" else "It was ${e.before?.take(60) ?: "not set"}",
-                iconButton(R.drawable.ic_undo, "Put back ${e.label}", Color.TRANSPARENT, c.main) { Work.io { Bus.report(Ledger.restore(e)); Bus.changed() } }), c.card))
+        // The filters keep their notes under other names, and they belong together.
+        val tools = all.reversed().groupBy { Toolbox.of(it.tool)?.id ?: FILTERS }.entries.toList()
+        val shown = if (every || tools.size <= FEW + 1) tools else tools.take(FEW)
+        for ((id, mine) in shown) {
+            val tool = Toolbox.of(id)
+            val icon = tool?.icon ?: R.drawable.ic_tune
+            val name = tool?.name ?: "Filters"
+            if (mine.size == 1) {
+                val e = mine[0]
+                group.line(Piece(line(icon, name, if (e.label == name) was(e) else "${e.label}. ${was(e)}", back(e)), c.card))
+                continue
+            }
+            val on = id in open
+            group.line(Piece(line(icon, name, "${mine.size} changes", icon(if (on) R.drawable.ic_keyboard_arrow_up else R.drawable.ic_keyboard_arrow_down, c.soft).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(24)); scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            }).apply { fold("$name, ${mine.size} changes", on) { if (!open.remove(id)) open += id } }, c.card, c.ink))
+            if (!on) continue
+            for (e in mine) group.line(Piece(row {
+                setPadding(dp(74), dp(6), dp(10), dp(6))
+                minimumHeight = dp(60)
+                addView(column { addView(text(e.label, 16, 600)); addView(text(was(e), 14, 400, c.soft)) }, LinearLayout.LayoutParams(0, WRAP, 1f))
+                gap(10)
+                addView(back(e))
+            }, c.card))
+            group.line(Piece(row {
+                setPadding(dp(74), dp(4), dp(20), dp(4))
+                minimumHeight = dp(56)
+                addView(text("Put all ${mine.size} back", 16, 700, c.main))
+                role("android.widget.Button")
+                setOnClickListener { Work.io { mine.map { Ledger.restore(it) }.let { l -> Bus.report(l.firstOrNull { !it.ok } ?: Res(true, "Put back")) }; Bus.changed() } }
+            }, c.card, c.ink))
         }
+        if (shown.size < tools.size || every && tools.size > FEW + 1) group.line(Piece(text(if (every) "Show less" else "Show ${tools.size - shown.size} more", 16, 700, c.main).apply {
+            gravity = Gravity.CENTER
+            minimumHeight = dp(56)
+            fold(text.toString(), every) { every = !every }
+        }, c.card, c.ink))
         group.line(press("Unplug everything", R.drawable.ic_power_off, c.warnBox, c.onWarnBox) { Work.io { Bus.report(Plugs.unplugAll()); Bus.changed() } })
         body.wide(group, 12)
         body.wide(text("Do this before you uninstall the app. Android won't put these back for you.", 14, 400, c.soft), 10)
+    }
+
+    private fun was(e: Ledger.Entry) = if (e.table == null) "Can be undone" else "It was ${e.before?.take(60) ?: "not set"}"
+
+    private fun back(e: Ledger.Entry) = iconButton(R.drawable.ic_undo, "Put back ${e.label}", Color.TRANSPARENT, c.main) { Work.io { Bus.report(Ledger.restore(e)); Bus.changed() } }
+
+    /** Opens and closes a part of the list. The page is built again, so the finger stays where it was. */
+    private fun View.fold(label: String, on: Boolean, flip: () -> Unit) {
+        contentDescription = label
+        role("android.widget.Button")
+        if (Build.VERSION.SDK_INT >= 30) stateDescription = if (on) "Open" else "Closed"
+        setOnClickListener { flip(); onChanged() }
     }
 
     private fun options() {
@@ -223,6 +271,8 @@ class AccessActivity : Screen() {
 
     companion object {
         private const val GATES = "gates"
+        private const val FILTERS = "-"
+        private const val FEW = 4
         fun gates(c: android.content.Context) = Intent(c, AccessActivity::class.java).putExtra(GATES, true)
     }
 }

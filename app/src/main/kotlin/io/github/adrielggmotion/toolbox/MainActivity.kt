@@ -289,9 +289,9 @@ class MainActivity : Screen() {
         gap(14)
         addView(text("Looking for permissions? That's the job of Nope.", 15, 500, c.soft), LinearLayout.LayoutParams(0, WRAP, 1f))
         setOnClickListener {
-            val app = packageManager.getInstalledApplications(0).firstOrNull { packageManager.getApplicationLabel(it).toString() == "Nope" }
-            val i = app?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
-            if (i != null) startActivity(i) else say("Nope isn't installed on this phone.")
+            Work.load({ Apps.list().firstOrNull { it.opens && it.label == "Nope" }?.let { packageManager.getLaunchIntentForPackage(it.pkg) } }) { i ->
+                if (i != null) startActivity(i) else say("Nope isn't installed on this phone.")
+            }
         }
     }
 

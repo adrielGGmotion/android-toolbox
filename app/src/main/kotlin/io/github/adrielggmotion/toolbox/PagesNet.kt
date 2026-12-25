@@ -56,10 +56,12 @@ private class Link(val uid: Int, val ip: String, val port: Int)
 private fun links(): List<Link> = Shell.run("cat /proc/net/tcp /proc/net/tcp6").out.lines().mapNotNull { l ->
     val f = l.trim().split(Regex("\\s+"))
     if (f.size < 8 || f[3] != "01") return@mapNotNull null // 01 is a connection that is up.
-    val (hex, port) = f[2].split(':')
+    val hex = f[2].substringBefore(':')
+    val port = f[2].substringAfter(':', "").toIntOrNull(16) ?: return@mapNotNull null
+    if (hex.length != 8 && hex.length != 32) return@mapNotNull null
     val raw = hex.chunked(8).flatMap { w -> w.chunked(2).reversed() }.map { it.toInt(16).toByte() }.toByteArray()
     val ip = InetAddress.getByAddress(raw)
-    if (ip.isLoopbackAddress) null else Link(f[7].toIntOrNull() ?: return@mapNotNull null, ip.hostAddress ?: return@mapNotNull null, port.toInt(16))
+    if (ip.isLoopbackAddress) null else Link(f[7].toIntOrNull() ?: return@mapNotNull null, ip.hostAddress ?: return@mapNotNull null, port)
 }
 
 fun Page.liveConnections() {
@@ -76,11 +78,11 @@ fun Page.liveConnections() {
             sum.text = if (all.isEmpty()) "Nobody is connected right now" else "${all.size} ${if (all.size == 1) "app is" else "apps are"} connected right now"
             list.removeAllViews()
             for ((uid, l) in all.entries.sortedByDescending { it.value.size }) {
-                val pkg = a.packageManager.getPackagesForUid(uid)?.firstOrNull()
+                val who = Apps.owner(uid)
                 val places = l.map { "${it.ip}${if (it.port == 443) "" else ":${it.port}"}" }.distinct()
                 val line = places.take(3).joinToString(", ") + if (places.size > 3) " and ${places.size - 3} more" else ""
-                if (pkg != null && uid % 100000 >= 10000) list.addView(appRow(pkg, line) { a.sheet { _ -> addView(a.text(Apps.label(pkg), 22, 700)); wide(a.text(places.joinToString("\n"), 15).apply { setTextIsSelectable(true) }, 10) } })
-                else list.wide(a.column { addView(a.text(if (uid == 0) "Android's core" else if (uid == 2000) "Shizuku or adb" else "Android", 16, 600)); addView(a.text(line, 14, 400, c.soft)) }, 8)
+                if (who != null) list.addView(appRow(who.first, if (who.second) "In another profile. $line" else line) { a.sheet { _ -> addView(a.text(Apps.label(who.first), 22, 700)); wide(a.text(places.joinToString("\n"), 15).apply { setTextIsSelectable(true) }, 10) } })
+                else list.addView(partRow(uid, line))
             }
             list.postDelayed({ load() }, 3000)
         }

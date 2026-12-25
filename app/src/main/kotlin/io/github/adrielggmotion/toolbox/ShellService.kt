@@ -141,19 +141,18 @@ class ShellService() : Binder() {
     private fun exec(cmd: String, timeoutMs: Int): Triple<Int, ByteArray, ByteArray> {
         val p = ProcessBuilder("sh", "-c", cmd).start()
         p.outputStream.close()
-        var out = ByteArray(0)
-        var err = ByteArray(0)
-        val a = thread { out = p.inputStream.readCapped(MAX_OUT) }
-        val b = thread { err = p.errorStream.readCapped(MAX_ERR) }
+        val out = java.io.ByteArrayOutputStream()
+        val err = java.io.ByteArrayOutputStream()
+        val a = thread { p.inputStream.readInto(out, MAX_OUT) }
+        val b = thread { p.errorStream.readInto(err, MAX_ERR) }
         val done = p.waitFor(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
         if (!done) p.destroyForcibly()
         a.join(500)
         b.join(500)
-        return Triple(if (done) p.exitValue() else 124, out, if (done) err else err + "Took too long, stopped.".toByteArray())
+        return Triple(if (done) p.exitValue() else 124, out.toByteArray(), if (done) err.toByteArray() else err.toByteArray() + "Took too long, stopped.".toByteArray())
     }
 
-    private fun InputStream.readCapped(max: Int): ByteArray {
-        val keep = java.io.ByteArrayOutputStream()
+    private fun InputStream.readInto(keep: java.io.ByteArrayOutputStream, max: Int) {
         val buf = ByteArray(8192)
         try {
             while (true) {
@@ -164,7 +163,6 @@ class ShellService() : Binder() {
         } catch (_: java.io.IOException) {
             // The process was stopped: what was read so far is still good.
         }
-        return keep.toByteArray()
     }
 
     companion object {

@@ -84,19 +84,25 @@ fun Page.backgroundLimits() {
         "cmd appops set com.example.app RUN_ANY_IN_BACKGROUND ignore", "am set-standby-bucket com.example.app restricted")
 }
 
-private class Hog(val pkg: String, val cpu: Float, val pids: List<Int>, val mb: Int)
+private class Hog(val pkg: String, val cpu: Float, val pids: List<Int>, val mb: Int, val parts: Map<String, Int>? = null, val each: List<Int> = emptyList())
 
 /**
  * What each process really takes, in MB. The number in top counts everything it can see, so the parts of Android
  * that all apps share would be in there again for every process.
  */
-private fun shares(pids: List<Int>): Map<Int, Int> {
-    val said = Shell.run("for p in ${pids.joinToString(" ")}; do echo \"@\$p\"; dumpsys meminfo --local -s \$p; done | grep -E '^@|TOTAL'", 30_000).out
-    return said.split('@').mapNotNull { part ->
-        val kb = Regex("TOTAL(?: PSS)?:\\s+(\\d+)").find(part)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-        (part.substringBefore('\n').trim().toIntOrNull() ?: return@mapNotNull null) to kb / 1024
-    }.toMap()
-}
+private fun shares(pids: List<Int>): Map<Int, Map<String, Int>> = pids.chunked(6).flatMap { some ->
+    Shell.run("for p in ${some.joinToString(" ")}; do echo \"@\$p\"; dumpsys meminfo --local -s \$p; done", 20_000).out.split('@').mapNotNull { part ->
+        val pid = part.substringBefore('\n').trim().toIntOrNull() ?: return@mapNotNull null
+        val said = Regex("(?m)^\\s*([A-Z][A-Za-z ]+):\\s+(\\d+)").findAll(part).associate { it.groupValues[1].trim() to it.groupValues[2].toInt() }.toMutableMap()
+        Regex("TOTAL SWAP[^:]*:\\s+(\\d+)").find(part)?.let { said["Swap"] = it.groupValues[1].toInt() }
+        val all = said["TOTAL PSS"] ?: said["TOTAL"] ?: return@mapNotNull null
+        pid to said + (ALL to all)
+    }
+}.toMap()
+private const val ALL = "All"
+
+/** The parts, in words. The rest of the sum is what Android itself adds. */
+private val memoryParts = listOf("Pictures and drawing" to listOf("Graphics"), "Its own data" to listOf("Java Heap", "Native Heap", "Stack", "Private Other"), "Program and files" to listOf("Code"), "Android's share" to listOf("System"))
 
 fun Page.hogs() {
     val list = a.column()
@@ -107,7 +113,7 @@ fun Page.hogs() {
         if (!Shell.ready) { sum.text = Shell.needText(); return }
         Work.load({
             val cores = Runtime.getRuntime().availableProcessors()
-            val names = Apps.list().map { it.pkg }.toSet() + app.packageName
+            val names = Apps.packages()
             Shell.run("top -b -n 2 -d 1 -m 500 -q -o PID,%CPU,RES,ARGS -s 2").out.lines().let { l ->
                 // The first round of top counts since boot, the second is now.
                 val rows = l.map { it.trim().split(Regex("\\s+")) }.filter { it.size >= 4 && it[0].toIntOrNull() != null }
@@ -116,26 +122,35 @@ fun Page.hogs() {
                     val pkg = r[3].substringBefore(':').takeIf { it in names } ?: return@mapNotNull null
                     Hog(pkg, (r[1].toFloatOrNull() ?: 0f) / cores, listOf(r[0].toInt()), size(r[2]))
                 }.groupBy { it.pkg }.map { (p, g) -> Hog(p, g.sumOf { it.cpu.toDouble() }.toFloat(), g.flatMap { it.pids }, g.sumOf { it.mb }) }
-                    .sortedWith(compareByDescending<Hog> { it.cpu }.thenByDescending { it.mb }).let { all -> (all.take(10) + all.sortedByDescending { it.mb }.take(10)).distinctBy { it.pkg } }
+                    .sortedWith(compareByDescending<Hog> { it.cpu }.thenByDescending { it.mb }).let { all -> (all.take(9) + all.sortedByDescending { it.mb }.take(9)).distinctBy { it.pkg } }
                     .let { some ->
                         val real = shares(some.flatMap { it.pids })
-                        some.map { h -> if (h.pids.any { it in real }) Hog(h.pkg, h.cpu, h.pids, h.pids.sumOf { real[it] ?: 0 }) else h }
+                        some.map { h ->
+                            val mine = h.pids.mapNotNull { real[it] }
+                            if (mine.isEmpty()) h else Hog(h.pkg, h.cpu, h.pids, mine.sumOf { it[ALL] ?: 0 } / 1024, mine.flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.sum() / 1024 }, mine.map { (it[ALL] ?: 0) / 1024 }.sortedDescending())
+                        }
                     }.sortedWith(compareByDescending<Hog> { it.cpu }.thenByDescending { it.mb }).take(14)
             }
         }) { hogs ->
             if (!open) return@load
             sum.text = if (hogs.isEmpty()) "Android didn't share the list." else "Processor and memory, most hungry first"
             list.removeAllViews()
-            for (h in hogs) list.addView(appRow(h.pkg, "%.1f%% processor, %d MB".format(h.cpu, h.mb), if (Apps.untouchable(h.pkg) != null) null else a.button("Stop") {
+            // Without an answer from Android it's the rough number, and it says so.
+            for (h in hogs) list.addView(appRow(h.pkg, "%.1f%% processor, ".format(h.cpu) + (if (h.parts == null) "up to ${h.mb} MB" else "${h.mb} MB"), if (Apps.untouchable(h.pkg) != null) null else a.button("Stop") {
                 io { Bus.report(Shell.run("am force-stop ${q(h.pkg)}").let { if (it.refused) Res.fail(it.reason) else Res(true, "Stopped ${Apps.label(h.pkg)}") }) }
                 list.postDelayed({ load() }, 1500)
-            }))
+            }, h.parts?.let { p -> { a.sheet { _ ->
+                addView(a.text(Apps.label(h.pkg), 22, 700))
+                wide(a.text("${h.mb} MB" + if (h.each.size > 1) ", in ${h.each.size} parts that run side by side: ${h.each.joinToString(", ")} MB" else "", 15, 400, c.soft), 2)
+                for ((name, keys) in memoryParts) { val n = keys.sumOf { p[it] ?: 0 }; fact(this, name, "$n MB"); wide(BarView(a, n / maxOf(1f, h.mb.toFloat()), c.main, c.cardHigh), 0) }
+                p["Swap"]?.takeIf { it > 0 }?.let { wide(a.text("$it MB of it is packed away, because it isn't needed right now.", 14, 400, c.soft), 12) }
+            } } }))
         }
     }
     closing += { open = false }
     load()
     button("Look again", R.drawable.ic_refresh) { sum.text = "Looking..."; load() }
-    note("Memory is what each app really takes, with its part of what apps share. A full memory isn't bad: Android empties it when needed. The processor number is the one that drains the battery.")
+    note("Memory is what each app really takes, with its part of what apps share. A full memory isn't bad: Android empties it when needed. The processor number is the one that drains the battery. Tap an app to see where its memory goes.")
     how("It reads the same list as the top command, two times, one second apart. Then it asks Android what each of those apps really takes.",
         "top -b -n 2 -d 1", "dumpsys meminfo --local -s 1234")
 }
