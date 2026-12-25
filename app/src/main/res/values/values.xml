@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Android Toolbox</string>
+    <string name="tile_modes">Toolbox</string>
+    <string name="tile_red">Red lamp</string>
+    <string name="tile_dots">Pixel dots</string>
+    <string name="tile_dim">Extra dim</string>
+    <string name="tile_hz">Refresh rate</string>
+    <string name="tile_awake">Keep awake</string>
+    <string name="tile_freeze">Freezer</string>
+    <string name="tile_one">Free tile 1</string>
+    <string name="tile_two">Free tile 2</string>
+    <string name="tile_three">Free tile 3</string>
+    <string name="tile_four">Free tile 4</string>
+    <string name="tile_five">Free tile 5</string>
+    <string name="tile_six">Free tile 6</string>
+    <string name="cut_short">Unplug all</string>
+    <string name="cut_long">Unplug everything</string>
+    <string name="why_special">Keeps the screen filters and overlays that the person turned on, and shows a button to turn them off.</string>
+
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+        <item name="android:colorAccent">@android:color/system_accent1_500</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
+        <item name="android:windowSplashScreenBackground">@color/tape</item>
+    </style>
+    <style name="App.Glass">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+    <style name="App.Lock">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+    <style name="Sheet" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+    </style>
+    <color name="tape">#FFC21A</color>
+</resources>

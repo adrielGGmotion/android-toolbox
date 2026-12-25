@@ -1,0 +1,672 @@
+package io.github.adrielggmotion.toolbox
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Shader
+import android.hardware.HardwareBuffer
+import android.os.Bundle
+import android.view.SurfaceControl
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.concurrent.Executor
+import kotlin.math.abs
+import kotlin.math.pow
+
+/** Something a phone won't do. [said] is written for people, [message] is for the report. */
+class Refused(val said: String, detail: String? = null) : Exception(detail ?: said)
+
+/**
+ * Changes the real colors of the whole screen. Runs as the shell user, inside Shizuku.
+ *
+ * Phones differ, so there are three ways, and [apply] tries them in the order the app asks for:
+ *
+ * - [Area]: Android lets the shell user be the "organizer" of a display area, and hands over the real
+ *   surface that holds everything on screen, status bar included. The colors change on that surface.
+ * - [Copy]: Android gives the shell user a live copy of the screen. The copy goes on top with changed colors.
+ * - [Matrix]: with root only. The screen driver itself changes the colors.
+ *
+ * Area and Copy end with this process: the system drops the surfaces, so a crash can't leave the
+ * phone in a strange state. All of it is hidden API, reached by reflection.
+ */
+@SuppressLint("PrivateApi", "BlockedPrivateApi", "SoonBlockedPrivateApi")
+class ScreenEngine {
+    private val api = Api()
+    private val area by lazy { Area() }
+    private val copy by lazy { Copy() }
+    private val matrix by lazy { Matrix() }
+    private val dots = PictureLayer(LAYER, 2)
+    private val sheet = PictureLayer(LAYER_SHEET, 1)
+    private var used: Way? = null
+    private var bent = false
+    /** The copy of the whole display doesn't work on this phone, so it's made from the area. */
+    private var skipDisplay = false
+
+    private fun way(id: String): Way? = when (id) {
+        AREA -> area
+        COPY -> copy
+        ROOT -> matrix
+        else -> null
+    }
+
+    /** What the app wants on screen. The answer says which way worked, and what the others said. */
+    fun apply(s: Bundle): Bundle {
+        val color = s.getFloatArray(COLOR)
+        val geometry = s.getFloatArray(GEOMETRY)
+        val order = s.getStringArray(WAYS) ?: arrayOf(AREA, COPY)
+        val sure = s.getStringArray(SURE).orEmpty()
+        val answer = Bundle()
+        val log = ArrayList<String>()
+        skipDisplay = s.getBoolean(SKIP_DISPLAY)
+
+        if (color == null) { used?.stop(); used = null } else {
+            // Nothing to compare when a filter is already on, so the way that is on just goes on.
+            val clean = s.getBoolean(CLEAN_FILTERS)
+            // Only the copy stays out of screenshots, so it gets its try when that is wanted.
+            val now = used?.takeIf { u -> u.id in order && !(clean && u.id == AREA && order.indexOf(COPY).let { it >= 0 && it < order.indexOf(AREA) }) }
+            if (now != null && attempt(log, now.id) { now.color(color, clean) } == null) {
+                answer.putString(WAY, now.id)
+            } else {
+                used?.stop()
+                used = null
+                val tries = ArrayDeque(order.toList())
+                while (tries.isNotEmpty()) {
+                    val id = tries.removeFirst()
+                    val w = way(id) ?: continue
+                    val check = id !in sure && w.visibleInShots
+                    val before = if (check) Shot.take() else null
+                    val failed = attempt(log, id) { w.color(color, !check && clean) }
+                    if (failed != null) { w.stop(); answer.putString(SAID, failed); answer.putString("verdict_$id", BAD); continue }
+                    if (check) {
+                        val verdict = judge(before, color)
+                        log += "$id: looked at the screen, ${verdict.second}"
+                        // A copy of the whole display that shows nothing. The one made from the area may still work.
+                        if (verdict.first == BAD && id == COPY && copy.source == DISPLAY) {
+                            w.stop()
+                            skipDisplay = true
+                            answer.putString("verdict_display", BAD)
+                            tries.addFirst(COPY)
+                            continue
+                        }
+                        answer.putString("verdict_$id", verdict.first)
+                        if (verdict.first == BAD) { w.stop(); answer.putString(SAID, "The colors didn't change"); continue }
+                        if (clean && id == COPY) {
+                            w.color(color, true)
+                            if (before != null && verdict.first == GOOD) {
+                                Thread.sleep(250)
+                                Shot.take()?.let { answer.putString("verdict_hidden", if (before.distance(it) < before.shaded(color, true).distance(it)) "yes" else "no") }
+                            }
+                        }
+                    }
+                    used = w
+                    answer.putString(WAY, id)
+                    answer.remove(SAID)
+                    break
+                }
+            }
+        }
+
+        // Moving the picture must move touches with it, and only the real surface does that.
+        if (geometry != null || bent) {
+            val failed = attempt(log, "move") { area.move(geometry) }
+            bent = geometry != null && failed == null
+            if (geometry != null) answer.putString(MOVED, failed ?: "")
+        }
+        // The copy is taken from inside that surface, so it has to move along, or touches land beside the picture.
+        attempt(log, "move copy") { copy.move(if (bent) geometry else null) }
+
+        val dotsFailed = attempt(log, "dots") { showDots(s) }
+        val sheetFailed = attempt(log, "sheet") { showSheet(s) }
+        if (!s.getString(SHEET).isNullOrEmpty()) answer.putString(SHEETED, sheetFailed ?: "")
+        if (s.getInt(PATTERN, 0) != 0) answer.putString(DOTTED, dotsFailed ?: "")
+        if (COPY in order) log += "copy from: ${copy.source}"
+        answer.putStringArrayList(LOG, log)
+        return answer
+    }
+
+    /** Null when it worked, else words for the person. The raw reason goes to the log. */
+    private inline fun attempt(log: MutableList<String>, what: String, block: () -> Unit): String? = try {
+        block(); null
+    } catch (e: Throwable) {
+        val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+        log += "$what: ${if (real is Refused) real.message else real.toString().take(300)}"
+        (real as? Refused)?.said ?: "This phone doesn't have the part of Android it needs"
+    }
+
+    fun stop() {
+        used?.stop()
+        used = null
+        try { dots.hide(); sheet.hide(); area.stop() } catch (_: Throwable) {}
+    }
+
+    /** Tries every way with a red screen and looks at the result. For the Filter check page. */
+    fun check(root: Boolean): String {
+        stop()
+        val out = StringBuilder()
+        val red = FloatArray(12).also { it[0] = .2126f; it[3] = .7152f; it[6] = .0722f }
+        for (id in listOf(AREA, COPY) + if (root) listOf(ROOT) else emptyList()) {
+            val log = ArrayList<String>()
+            val w = way(id)!!
+            val before = Shot.take()
+            val failed = attempt(log, id) { w.color(red, false) }
+            val said = if (failed != null) "$BAD ${log.last()}" else if (!w.visibleInShots) {
+                Thread.sleep(900)
+                "$UNSURE accepted, but only eyes can see it"
+            } else judge(before, red).let { "${it.first} ${it.second}" }
+            if (failed == null && id == COPY) {
+                // The same again, hidden from screenshots.
+                attempt(log, id) { w.color(red, true) }
+                Thread.sleep(250)
+                val hidden = Shot.take()
+                out.append("copy_hidden=").append(if (before == null || hidden == null) "no picture" else if (before.distance(hidden) < .03) "yes" else "no").append('\n')
+            }
+            if (id == COPY) out.append("copy_from=").append(copy.source.replace('\n', ' ')).append('\n')
+            attempt(log, id) { w.stop() }
+            Thread.sleep(200)
+            out.append(id).append('=').append(said.replace('\n', ' ')).append('\n')
+        }
+        // Dots: first without hiding them, to see that they are really there.
+        val log = ArrayList<String>()
+        fun put(clean: Boolean) = attempt(log, "dots") {
+            showDots(Bundle().apply { putInt(PATTERN, 2); putInt(SIDE, 4096); putBoolean(CLEAN_SHOTS, clean) })
+        }
+        val clear = Shot.take()
+        val failed = put(false)
+        if (failed != null) out.append("dots=$BAD ${log.last().replace('\n', ' ')}\n") else {
+            Thread.sleep(300)
+            val with = Shot.take()
+            put(true)
+            Thread.sleep(300)
+            val clean = Shot.take()
+            val lit = clear?.checker() ?: 0.0
+            out.append("dots=").append(if (with == null) "$UNSURE no picture" else if (with.checker() > lit + .2 || lit > .9) "$GOOD ${dots.where}" else "$UNSURE not seen, ${dots.where}").append('\n')
+            out.append("dots_hidden=").append(if (clean == null || with == null) "no picture" else if (clean.checker() < lit + .1) "yes" else "no").append('\n')
+        }
+        attempt(log, "dots") { dots.hide() }
+        out.append("areas=").append(areaNames().filter { !it.startsWith("Leaf:") }.joinToString(" ").ifEmpty { "none" }).append('\n')
+        out.append("parts=").append(api.missing().joinToString(", ").ifEmpty { "all there" }).append('\n')
+        stop()
+        return out.toString()
+    }
+
+    /** Did the screen turn into what the filter should give? */
+    private fun judge(before: Shot?, m: FloatArray): Pair<String, String> {
+        if (before == null) return UNSURE to "couldn't take a picture"
+        var last = UNSURE to "no picture"
+        repeat(4) {
+            Thread.sleep(180)
+            val after = Shot.take() ?: return UNSURE to "couldn't take a picture"
+            val same = before.distance(after)
+            val wanted = minOf(before.shaded(m, true).distance(after), before.shaded(m, false).distance(after))
+            val change = before.distance(before.shaded(m, true))
+            val numbers = "off by %.3f, unchanged would be %.3f".format(wanted, same)
+            last = if (change < .02) UNSURE to "too little to see, $numbers"
+            else if (wanted < same * .6 && wanted < .12) GOOD to numbers
+            else if (same < change * .35) BAD to numbers
+            else UNSURE to "the screen was moving, $numbers" // A video or an animation proves nothing.
+            if (last.first == GOOD) return last
+        }
+        return last
+    }
+
+    private abstract inner class Way(val id: String, val visibleInShots: Boolean) {
+        abstract fun color(m: FloatArray, hideFromShots: Boolean)
+        abstract fun stop()
+    }
+
+    private inner class Area : Way(AREA, true) {
+        private var organizer: Any? = null
+        private var leashes: List<SurfaceControl> = emptyList()
+
+        fun leash(): SurfaceControl { open(); return leashes[0] }
+
+        private fun open() {
+            if (leashes.isNotEmpty()) return
+            val names = areaNames()
+            // Some phones lost the names of these numbers, but the numbers themselves are the same everywhere.
+            // An area is only taken when the phone lists it, so nothing else on the phone loses its own.
+            val wanted = listOf("WindowedMagnification" to api.feature("FEATURE_WINDOWED_MAGNIFICATION", 4), "FullscreenMagnification" to api.feature("FEATURE_FULLSCREEN_MAGNIFICATION", 5))
+                .filter { (n, _) -> names.any { it.startsWith("$n:") } }
+            if (wanted.isEmpty()) throw Refused("This phone has no screen area to recolor", "no magnification area, has ${names.map { it.substringBefore(':') }.distinct()}")
+            val said = ArrayList<String>()
+            for ((name, feature) in wanted) {
+                val o = api.organizer.getConstructor(Executor::class.java).newInstance(Executor { it.run() })
+                val found = (api.organizer.getMethod("registerOrganizer", Int::class.java).invoke(o, feature) as List<*>).filterNotNull().filter {
+                    // Only the phone's own screen: DeX and cast screens keep their normal look.
+                    val info = it.javaClass.getMethod("getDisplayAreaInfo").invoke(it)!!
+                    info.javaClass.getField("displayId").getInt(info) == 0
+                }.map { it.javaClass.getMethod("getLeash").invoke(it) as SurfaceControl }
+                if (found.isNotEmpty() && found.all { name in it.toString() || "name=" !in it.toString() }) {
+                    organizer = o
+                    leashes = found
+                    return
+                }
+                said += "$name $feature gave $found"
+                close(o)
+            }
+            throw Refused("This phone keeps its screen area to itself", said.joinToString("; "))
+        }
+
+        private fun close(o: Any) { api.organizer.getMethod("unregisterOrganizer").invoke(o) }
+
+        override fun color(m: FloatArray, hideFromShots: Boolean) {
+            open()
+            val t = SurfaceControl.Transaction()
+            for (l in leashes) api.color(t, l, m)
+            t.apply()
+        }
+
+        fun move(g: FloatArray?) {
+            if (g == null && leashes.isEmpty()) return
+            open()
+            val t = SurfaceControl.Transaction()
+            for (l in leashes) api.move(t, l, g ?: floatArrayOf(1f, 1f, 0f, 0f))
+            t.apply()
+        }
+
+        override fun stop() {
+            if (leashes.isEmpty()) return
+            val t = SurfaceControl.Transaction()
+            for (l in leashes) { api.color(t, l, IDENTITY); if (!bent) api.move(t, l, floatArrayOf(1f, 1f, 0f, 0f)) }
+            t.apply()
+            if (bent || dots.inside || sheet.inside || copy.fromArea) return
+            leashes = emptyList()
+            organizer?.let(::close)
+            organizer = null
+        }
+    }
+
+    private inner class Copy : Way(COPY, true) {
+        private var top: SurfaceControl? = null
+        private var mirror: SurfaceControl? = null
+        /** The copy was made from the area's surface, so that one has to stay. */
+        var fromArea = false
+            private set
+        /** Where the copy came from, or why there is none. For the report. */
+        var source = "not tried"
+            private set
+
+        /** Asks the window manager, and if that says no, copies the surface that the area way already has. */
+        private fun take(): SurfaceControl {
+            val first = try {
+                val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
+                val sc = SurfaceControl::class.java.getConstructor().newInstance()
+                val ok = wm.javaClass.getMethod("mirrorDisplay", Int::class.java, SurfaceControl::class.java).invoke(wm, 0, sc)
+                if (ok == true && sc.isValid && !skipDisplay) { source = DISPLAY; return sc }
+                if (skipDisplay) "the display copy showed nothing" else "mirrorDisplay said $ok, valid ${sc.isValid}"
+            } catch (e: Throwable) { "mirrorDisplay: ${((e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e).toString().take(160)}" }
+            source = first
+            val sc = SurfaceControl::class.java.getMethod("mirrorSurface", SurfaceControl::class.java).invoke(null, area.leash()) as SurfaceControl?
+            if (sc == null || !sc.isValid) throw Refused("Android gave no copy of the screen", "$first; mirrorSurface gave $sc")
+            fromArea = true
+            source = "area, because $first"
+            return sc
+        }
+
+        override fun color(m: FloatArray, hideFromShots: Boolean) {
+            val t = SurfaceControl.Transaction()
+            if (top == null) {
+                val sc = take()
+                val root = SurfaceControl.Builder().setName(LAYER_COPY).build()
+                t.reparent(sc, root)
+                api.stack(t, root)
+                t.setLayer(root, TOP).setVisibility(root, true).setVisibility(sc, true)
+                api.trust(t, root)
+                top = root
+                mirror = sc
+            }
+            api.color(t, top!!, m)
+            api.skipShots(t, top!!, hideFromShots)
+            t.apply()
+        }
+
+        private var moved = false
+        fun move(g: FloatArray?) {
+            val m = mirror ?: return
+            if (g == null && !moved) return
+            val t = SurfaceControl.Transaction()
+            api.move(t, m, g ?: floatArrayOf(1f, 1f, 0f, 0f))
+            t.apply()
+            moved = g != null
+        }
+
+        override fun stop() {
+            moved = false
+            val free = fromArea
+            fromArea = false
+            val t = SurfaceControl.Transaction()
+            mirror?.let { t.reparent(it, null) }
+            top?.let { t.reparent(it, null) }
+            t.apply()
+            mirror?.release()
+            top?.release()
+            mirror = null
+            top = null
+            if (free) area.stop()
+        }
+    }
+
+    private inner class Matrix : Way(ROOT, false) {
+        private var on = false
+
+        override fun color(m: FloatArray, hideFromShots: Boolean) {
+            val f = floatArrayOf(m[0], m[1], m[2], 0f, m[3], m[4], m[5], 0f, m[6], m[7], m[8], 0f, m[9], m[10], m[11], 1f)
+            send("i32 1 " + f.joinToString(" ") { "f %.5f".format(java.util.Locale.ROOT, it) })
+            on = true
+        }
+
+        override fun stop() { if (on) { send("i32 0"); on = false } }
+
+        private fun send(args: String) {
+            val call = "service call SurfaceFlinger 1015 $args"
+            val p = ProcessBuilder(if (android.os.Process.myUid() == 0) listOf("sh", "-c", call) else listOf("su", "-c", call)).redirectErrorStream(true)
+            val text = try {
+                p.start().run { outputStream.close(); inputStream.bufferedReader().readText().also { waitFor() } }
+            } catch (e: java.io.IOException) { throw Refused("There is no root here", e.message) }
+            if ("Parcel(" !in text || "Error" in text || "not permitted" in text) throw Refused("Root said no", text.trim().take(200))
+        }
+    }
+
+    /** A still picture above everything. It's no window, and Android trusts it, so touches pass. */
+    private inner class PictureLayer(private val name: String, private val z: Int) {
+        private var layer: SurfaceControl? = null
+        private var key = ""
+        var inside = false
+            private set
+        val where get() = if (inside) "in the area" else "own layer"
+
+        /** [now] names the picture, so the same one isn't drawn twice. Empty takes the layer away. */
+        fun show(now: String, w: Int, h: Int, clean: Boolean, draw: (Canvas) -> Unit) {
+            if (now.isEmpty()) return hide()
+            layer?.let { l ->
+                if (now != key) return@let
+                val t = SurfaceControl.Transaction()
+                api.skipShots(t, l, clean)
+                t.apply()
+                return
+            }
+            val picture = buffer(w, h, draw)
+            val old = layer
+            var problem: Throwable? = null
+            for (within in listOf(false, true)) {
+                try {
+                    val b = SurfaceControl.Builder().setName(name).setBufferSize(w, h).setFormat(PixelFormat.RGBA_8888)
+                    if (within) b.setParent(area.leash())
+                    val fresh = b.build()
+                    val t = SurfaceControl.Transaction()
+                    api.picture(t, fresh, picture)
+                    if (!within) api.stack(t, fresh)
+                    t.setLayer(fresh, if (within) Int.MAX_VALUE - 9 + z else TOP + z).setVisibility(fresh, true)
+                    api.skipShots(t, fresh, clean)
+                    api.trust(t, fresh)
+                    old?.let { t.reparent(it, null) }
+                    t.apply()
+                    if (!touchesPass()) {
+                        SurfaceControl.Transaction().reparent(fresh, null).apply()
+                        fresh.release()
+                        throw Refused("Touches would stop working under it")
+                    }
+                    old?.release()
+                    layer = fresh
+                    key = now
+                    inside = within
+                    return
+                } catch (e: Throwable) { problem = problem ?: e }
+            }
+            throw problem!!
+        }
+
+        fun hide() {
+            layer?.let { SurfaceControl.Transaction().reparent(it, null).apply(); it.release() }
+            layer = null
+            key = ""
+            inside = false
+        }
+
+        /** Android drops touches under a layer it doesn't trust. Ask it, instead of hoping. */
+        private fun touchesPass(): Boolean {
+            repeat(6) {
+                Thread.sleep(120)
+                val dump = Runtime.getRuntime().exec(arrayOf("dumpsys", "input")).inputStream.bufferedReader().readText()
+                val lines = dump.lines()
+                val at = lines.indexOfFirst { name in it }
+                if (at >= 0) return lines.subList(at, minOf(at + 6, lines.size)).joinToString(" ").substringAfter(name).substringBefore(" name=").contains("TRUSTED_OVERLAY")
+            }
+            return true // Not in the list at all, so it can't be in the way.
+        }
+
+        private fun buffer(w: Int, h: Int, draw: (Canvas) -> Unit): HardwareBuffer {
+            val g = Class.forName("android.graphics.GraphicBuffer")
+            val usage = 0x33 or 0x100 or 0x800 // CPU read and write, GPU texture, hardware composer
+            val gb = g.getMethod("create", Int::class.java, Int::class.java, Int::class.java, Int::class.java)
+                .invoke(null, w, h, PixelFormat.RGBA_8888, usage) ?: throw Refused("No memory for the picture")
+            val canvas = g.getMethod("lockCanvas").invoke(gb) as Canvas
+            canvas.drawColor(Color.TRANSPARENT, android.graphics.BlendMode.SRC)
+            draw(canvas)
+            g.getMethod("unlockCanvasAndPost", Canvas::class.java).invoke(gb, canvas)
+            return HardwareBuffer::class.java.getMethod("createFromGraphicBuffer", g).invoke(null, gb) as HardwareBuffer
+        }
+    }
+
+    private fun showDots(s: Bundle) {
+        val pattern = s.getInt(PATTERN, 0)
+        val side = s.getInt(SIDE)
+        val phase = s.getInt(PHASE)
+        val block = s.getInt(BLOCK, 1)
+        dots.show(if (pattern == 0) "" else "$pattern/$side/$phase/$block", side, side, s.getBoolean(CLEAN_SHOTS)) { it.drawPaint(Dots.paint(pattern, phase, block)) }
+    }
+
+    private fun showSheet(s: Bundle) {
+        val spec = s.getString(SHEET).orEmpty()
+        val w = s.getInt(SHEET_W)
+        val h = s.getInt(SHEET_H)
+        sheet.show(if (spec.isEmpty()) "" else "$spec/$w/$h", w, h, s.getBoolean(SHEET_CLEAN)) { Sheets.draw(it, w, h, spec, s.getFloat(SHEET_DENSITY, 2f)) }
+    }
+
+    /** Every hidden part in one place. A part that is missing only breaks what really needs it. */
+    private class Api {
+        private val tx = SurfaceControl.Transaction::class.java
+        private val sc = SurfaceControl::class.java
+        private val f = Float::class.java
+        private val setColor by lazy { tx.getMethod("setColorTransform", sc, FloatArray::class.java, FloatArray::class.java) }
+        private val setMatrix by lazy { tx.getMethod("setMatrix", sc, f, f, f, f) }
+        private val setPosition by lazy { tx.getMethod("setPosition", sc, f, f) }
+        val organizer: Class<*> by lazy { Class.forName("android.window.DisplayAreaOrganizer") }
+
+        /** The number of a display area, by its name where the phone still has it. */
+        fun feature(name: String, usual: Int): Int = try { organizer.getField(name).getInt(null) } catch (_: NoSuchFieldException) { usual }
+
+        fun color(t: SurfaceControl.Transaction, s: SurfaceControl, m: FloatArray) { setColor.invoke(t, s, m.copyOfRange(0, 9), m.copyOfRange(9, 12)) }
+
+        fun move(t: SurfaceControl.Transaction, s: SurfaceControl, g: FloatArray) {
+            setMatrix.invoke(t, s, g[0], 0f, 0f, g[1])
+            setPosition.invoke(t, s, g[2], g[3])
+        }
+
+        /** Puts a layer of our own on the phone's screen, beside everything the system draws. */
+        fun stack(t: SurfaceControl.Transaction, s: SurfaceControl) { tx.getMethod("setLayerStack", sc, Int::class.java).invoke(t, s, 0) }
+
+        fun trust(t: SurfaceControl.Transaction, s: SurfaceControl) {
+            try {
+                tx.getMethod("setTrustedOverlay", sc, Boolean::class.java).invoke(t, s, true)
+            } catch (_: NoSuchMethodException) {
+                tx.getMethod("setTrustedOverlay", sc, Int::class.java).invoke(t, s, 2)
+            }
+        }
+
+        fun skipShots(t: SurfaceControl.Transaction, s: SurfaceControl, on: Boolean) {
+            try { tx.getMethod("setSkipScreenshot", sc, Boolean::class.java).invoke(t, s, on) } catch (_: NoSuchMethodException) {}
+        }
+
+        fun picture(t: SurfaceControl.Transaction, s: SurfaceControl, b: HardwareBuffer) {
+            try { t.setBuffer(s, b) } catch (_: NoSuchMethodError) { tx.getMethod("setBuffer", sc, HardwareBuffer::class.java).invoke(t, s, b) }
+        }
+
+        fun missing(): List<String> {
+            val out = ArrayList<String>()
+            fun need(what: String, look: () -> Any?) { try { look() } catch (e: Throwable) { out += "$what missing" } }
+            need("setColorTransform") { setColor }
+            need("setMatrix") { setMatrix }
+            need("setPosition") { setPosition }
+            need("setLayerStack") { tx.getMethod("setLayerStack", sc, Int::class.java) }
+            need("setTrustedOverlay") { tx.methods.first { it.name == "setTrustedOverlay" } }
+            need("setSkipScreenshot") { tx.getMethod("setSkipScreenshot", sc, Boolean::class.java) }
+            need("DisplayAreaOrganizer") { organizer }
+            need("registerOrganizer") { organizer.getMethod("registerOrganizer", Int::class.java) }
+            need("name of area 4") { organizer.getField("FEATURE_WINDOWED_MAGNIFICATION") }
+            need("name of area 5") { organizer.getField("FEATURE_FULLSCREEN_MAGNIFICATION") }
+            need("mirrorDisplay") { Class.forName("android.view.IWindowManager").methods.first { it.name == "mirrorDisplay" } }
+            need("GraphicBuffer") { Class.forName("android.graphics.GraphicBuffer") }
+            return out
+        }
+    }
+
+    /** A picture of the screen, only kept in memory and only as long as it takes to compare two. */
+    private class Shot(private val w: Int, private val h: Int, private val px: ByteBuffer, private val at: Int) {
+        /** 40 by 80 spots, as red, green and blue from 0 to 1. */
+        private val spots: FloatArray by lazy {
+            FloatArray(40 * 80 * 3).also { o ->
+                var n = 0
+                for (y in 0 until 80) for (x in 0 until 40) {
+                    val i = at + ((h * (y * 2 + 1) / 160) * w + w * (x * 2 + 1) / 80) * 4
+                    for (c in 0..2) o[n++] = (px.get(i + c).toInt() and 255) / 255f
+                }
+            }
+        }
+        private var fixed: FloatArray? = null
+        private val colors get() = fixed ?: spots
+
+        fun distance(b: Shot): Double {
+            var sum = 0.0
+            for (i in colors.indices) sum += abs(colors[i] - b.colors[i])
+            return sum / colors.size
+        }
+
+        /** This picture with a filter over it, worked out by hand. */
+        fun shaded(m: FloatArray, linear: Boolean): Shot {
+            val o = FloatArray(spots.size)
+            for (i in spots.indices step 3) for (row in 0..2) {
+                fun v(c: Int) = if (linear) spots[i + c].pow(2.2f) else spots[i + c]
+                val r = (m[row] * v(0) + m[3 + row] * v(1) + m[6 + row] * v(2) + m[9 + row]).coerceIn(0f, 1f)
+                o[i + row] = if (linear) r.pow(1 / 2.2f) else r
+            }
+            return Shot(w, h, px, at).also { it.fixed = o }
+        }
+
+        /** How many of the spots follow the half pattern: black here, and not black right beside it or already dark. */
+        fun checker(): Double {
+            var hit = 0
+            var all = 0
+            for (y in 0 until 60) for (x in 0 until 30) {
+                val px0 = (w * (x * 2 + 1) / 60) / 2 * 2
+                val py0 = (h * (y * 2 + 1) / 120) / 2 * 2
+                if (px0 + 1 >= w) continue
+                val a = light(px0, py0)
+                val b = light(px0 + 1, py0)
+                if (maxOf(a, b) < 40) continue
+                all++
+                if (minOf(a, b) < 12) hit++
+            }
+            return if (all == 0) 1.0 else hit.toDouble() / all
+        }
+
+        private fun light(x: Int, y: Int): Int { val i = at + (y * w + x) * 4; return maxOf(px.get(i).toInt() and 255, px.get(i + 1).toInt() and 255, px.get(i + 2).toInt() and 255) }
+
+        companion object {
+            fun take(): Shot? = try {
+                val p = ProcessBuilder("screencap").redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
+                p.outputStream.close()
+                val b = ByteBuffer.wrap(p.inputStream.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+                p.waitFor()
+                val w = b.getInt(0)
+                val h = b.getInt(4)
+                val head = b.capacity() - w * h * 4
+                if (w > 0 && h > 0 && head in 12..64 && b.getInt(8) in 1..2) Shot(w, h, b, head) else null
+            } catch (_: Exception) { null }
+        }
+    }
+
+    companion object {
+        const val AREA = "area"
+        const val COPY = "copy"
+        const val ROOT = "root"
+        const val GOOD = "good"
+        const val BAD = "bad"
+        const val UNSURE = "unsure"
+
+        private const val LAYER = "Toolbox dots"
+        private const val LAYER_SHEET = "Toolbox sheet"
+        private const val LAYER_COPY = "Toolbox filter"
+        private const val TOP = 2_000_000_000
+
+        // What the app asks for
+        const val COLOR = "color" // 9 numbers by column, then what to add to red, green and blue
+        const val GEOMETRY = "geometry" // scale x, scale y, x, y
+        const val PATTERN = "pattern"
+        const val PHASE = "phase"
+        const val SIDE = "side"
+        const val BLOCK = "block"
+        const val CLEAN_SHOTS = "clean"
+        const val SHEET = "sheet" // what Sheets.draw understands
+        const val SHEET_W = "sheet_w"
+        const val SHEET_H = "sheet_h"
+        const val SHEET_DENSITY = "sheet_density"
+        const val SHEET_CLEAN = "sheet_clean"
+        const val CLEAN_FILTERS = "clean_filters"
+        const val SKIP_DISPLAY = "skip_display"
+        private const val DISPLAY = "display"
+        const val WAYS = "ways"
+        const val SURE = "sure"
+
+        // What comes back
+        const val WAY = "way"
+        const val SAID = "said"
+        const val MOVED = "moved" // empty when it worked
+        const val DOTTED = "dotted" // empty when it worked
+        const val SHEETED = "sheeted" // empty when it worked
+        const val LOG = "log"
+
+        val IDENTITY = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f)
+
+        /** Names of the parts Android splits the screen into, like WindowedMagnification:0:31. */
+        fun areaNames(): List<String> {
+            val dump = ProcessBuilder("sh", "-c", "dumpsys activity containers; dumpsys window containers").start().run { outputStream.close(); inputStream.bufferedReader().readText() }
+            return Regex("[A-Z][A-Za-z]+:\\d+:\\d+").findAll(dump).map { it.value }.distinct().toList()
+        }
+    }
+}
+
+/** The pixel patterns. Black pixels are off pixels on an OLED screen. */
+object Dots {
+    class Pattern(val id: Int, val name: String, val off: Int, val cells: (x: Int, y: Int) -> Boolean)
+
+    val all = listOf(
+        Pattern(1, "Quarter", 25) { x, y -> x % 2 == 0 && y % 2 == 0 },
+        Pattern(2, "Half", 50) { x, y -> (x + y) % 2 == 0 },
+        Pattern(3, "Rows", 50) { _, y -> y % 2 == 0 },
+        Pattern(4, "Heavy", 75) { x, y -> !(x % 2 == 0 && y % 2 == 0) },
+        Pattern(5, "Columns", 50) { x, _ -> x % 2 == 0 },
+        Pattern(6, "Diagonal", 25) { x, y -> (x + y) % 4 == 0 },
+        Pattern(7, "Wide diagonal", 50) { x, y -> (x + y) % 4 < 2 },
+        Pattern(8, "Bricks", 50) { x, y -> (x / 2 + y / 2) % 2 == 0 },
+        Pattern(9, "Rare", 12) { x, y -> x % 4 == 0 && y % 4 == 0 || x % 4 == 2 && y % 4 == 2 },
+    )
+
+    fun of(id: Int) = all.firstOrNull { it.id == id } ?: all[1]
+
+    /** [phase] 0..3 moves the pattern by one pixel, so the same pixels don't do all the work. */
+    fun paint(id: Int, phase: Int, zoom: Int = 1, color: Int = Color.BLACK): Paint {
+        val p = of(id)
+        val b = Bitmap.createBitmap(4 * zoom, 4 * zoom, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 4 * zoom) for (x in 0 until 4 * zoom)
+            if (p.cells(x / zoom + (phase and 1), y / zoom + (phase shr 1 and 1))) b.setPixel(x, y, color)
+        return Paint().apply {
+            isFilterBitmap = false
+            shader = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
+    }
+}

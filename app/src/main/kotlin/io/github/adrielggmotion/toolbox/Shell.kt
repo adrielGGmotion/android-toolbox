@@ -1,0 +1,207 @@
+package io.github.adrielggmotion.toolbox
+
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.os.IBinder
+import android.os.Parcel
+import android.util.Log
+import rikka.shizuku.Shizuku
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
+
+/** What a shell command printed. */
+class Out(val code: Int, val out: String, val err: String) {
+    val ok get() = code == 0
+    val text get() = (out + "\n" + err).trim()
+
+    /** Many `cmd` tools report failure in words and still exit with 0. */
+    val refused: Boolean
+        get() = !ok || Regex("Exception|^Error|^Failed |Permission Denial|not permitted|Failure|Unknown command|not of game type|Can't find service", RegexOption.MULTILINE)
+            .containsMatchIn(text)
+    val reason: String
+        get() = text.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotEmpty() && !it.startsWith("at ") && !it.startsWith("Exception occurred") }
+            ?.replace(Regex("^[\\w.$]+(Exception|Error): "), "")?.removePrefix("Error: ")?.take(160) ?: "no answer (code $code)"
+}
+
+/** The app's side of Shizuku: knows if it's there, and runs commands through [ShellService]. */
+object Shell {
+    enum class State { MISSING, STOPPED, DENIED, READY }
+
+    private const val MANAGER = "moe.shizuku.privileged.api"
+    private const val ASK = 7
+
+    @Volatile private var service: IBinder? = null
+    private val lock = ReentrantLock()
+    private val arrived = lock.newCondition()
+
+    private val args by lazy {
+        Shizuku.UserServiceArgs(ComponentName(app.packageName, ShellService::class.java.name))
+            .daemon(false).processNameSuffix("shell").version(BuildInfo.CODE)
+    }
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) = lock.withLock {
+            service = binder?.takeIf { it.pingBinder() }
+            arrived.signalAll()
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            lock.withLock { service = null }
+            // The screen effects lived in that process, so put them back if it only restarted.
+            Work.io { Held.resume() }
+        }
+    }
+
+    fun init() {
+        Shizuku.addBinderReceivedListenerSticky {
+            Bus.changed()
+            if (state == State.READY) Work.io { Countdown.afterCrash(); Held.resume(); Rescue.sync() }
+        }
+        Shizuku.addBinderDeadListener {
+            lock.withLock { service = null }
+            if (AppLock.isOn()) AppLock.asleep(true)
+            Bus.changed()
+        }
+        Shizuku.addRequestPermissionResultListener { _, result ->
+            Bus.changed()
+            if (result == PackageManager.PERMISSION_GRANTED) Work.io { Held.resume() }
+        }
+    }
+
+    val state: State
+        get() = try {
+            when {
+                Shizuku.pingBinder() ->
+                    if (Shizuku.isPreV11()) State.STOPPED
+                    else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) State.READY
+                    else State.DENIED
+                installed() -> State.STOPPED
+                else -> State.MISSING
+            }
+        } catch (e: Exception) {
+            State.STOPPED
+        }
+
+    /** True while the helper process is up. */
+    val bound get() = service != null
+    val ready get() = state == State.READY
+
+    private fun installed() = try {
+        app.packageManager.getPackageInfo(MANAGER, 0); true
+    } catch (e: PackageManager.NameNotFoundException) {
+        false
+    }
+
+    fun askPermission() {
+        try {
+            if (Shizuku.shouldShowRequestPermissionRationale()) {
+                Bus.say("Shizuku remembers a no. Open Shizuku, then Authorized apps, and turn Android Toolbox on.")
+                openManager()
+            } else Shizuku.requestPermission(ASK)
+        } catch (e: Exception) {
+            Bus.say("Shizuku isn't answering. Start it first.")
+        }
+    }
+
+    fun openManager(): Boolean {
+        val i = app.packageManager.getLaunchIntentForPackage(MANAGER) ?: return false
+        app.startActivity(i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+
+    /** Blocks until the service is up. Never call this on the main thread. */
+    private fun binder(): IBinder? {
+        service?.let { if (it.pingBinder()) return it }
+        if (!ready) return null
+        Work.ui {
+            try {
+                Shizuku.bindUserService(args, conn)
+            } catch (e: Exception) {
+                Log.w(TAG, "bind failed", e)
+            }
+        }
+        return lock.withLock {
+            var left = TimeUnit.SECONDS.toNanos(30)
+            while (service == null && left > 0) left = arrived.awaitNanos(left)
+            service
+        }
+    }
+
+    /** The helper goes away after a minute without work, unless a screen effect lives in it. */
+    private val busy = java.util.concurrent.atomic.AtomicInteger()
+    private val idle = Runnable { rest() }
+    private fun rest() {
+        if (busy.get() > 0) Work.main.postDelayed(idle, 60_000)
+        else if (!FrontApp.active && Held.all().none { it in ScreenLook.ids }) close()
+    }
+
+    private inline fun <T> call(code: Int, fill: (Parcel) -> Unit, read: (Parcel) -> T): T? {
+        val b = binder() ?: return null
+        Work.main.removeCallbacks(idle)
+        Work.main.postDelayed(idle, 60_000)
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        busy.incrementAndGet()
+        return try {
+            fill(data)
+            b.transact(code, data, reply, 0)
+            reply.readException()
+            read(reply)
+        } catch (e: Exception) {
+            Log.w(TAG, "shell call $code failed", e)
+            null
+        } finally {
+            busy.decrementAndGet()
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    fun run(cmd: String, timeoutMs: Int = 20_000): Out {
+        val out = call(ShellService.EXEC, { it.writeString(cmd); it.writeInt(timeoutMs) }) {
+            Out(it.readInt(), String(it.createByteArray()!!), String(it.createByteArray()!!))
+        }
+        return out ?: Out(-1, "", if (ready) "Shizuku didn't answer" else needText())
+    }
+
+    /** Sends the wanted screen effects. The answer says what worked and how, null means no answer. */
+    fun screen(state: Bundle): Bundle? = call(ShellService.SCREEN, { it.writeBundle(state) }) { it.readBundle(null) }
+
+    /** Tries every way to change the screen, one after the other. Takes about ten seconds. */
+    fun checkScreen(root: Boolean): String? = call(ShellService.CHECK, { it.writeInt(if (root) 1 else 0) }) { it.readString() }
+
+    fun wifi(): List<SavedWifi>? = call(ShellService.WIFI, {}) { r -> r.createStringArrayList()?.chunked(4)?.map { SavedWifi(it[0], it[1], it[2], it[3] == "true") } }
+
+    /** [to] hears the name of every app that comes to the front. Null stops it. */
+    fun watchFront(to: IBinder?): Boolean = call(ShellService.WATCH, { it.writeStrongBinder(to) }) { it.readInt() == 1 } ?: false
+
+    /** Leaves one surface of this app out of screenshots and recordings. */
+    fun ghost(s: android.view.SurfaceControl): Boolean = call(ShellService.GHOST, { s.writeToParcel(it, 0) }) { it.readInt() == 1 } ?: false
+
+    /** 0 when Shizuku was started with root, 2000 when it came from adb. */
+    val uid: Int get() = try { Shizuku.getUid() } catch (_: Exception) { -1 }
+
+    /** Ends the helper process. The system then drops every screen effect by itself. */
+    fun close() {
+        if (service == null) return
+        Work.ui {
+            try {
+                Shizuku.unbindUserService(args, conn, true)
+            } catch (e: Exception) {
+                Log.w(TAG, "unbind failed", e)
+            }
+        }
+        lock.withLock { service = null }
+    }
+
+    fun needText() = when (state) {
+        State.MISSING -> "This needs Shizuku, and it isn't installed."
+        State.STOPPED -> "This needs Shizuku. It's installed but not running."
+        State.DENIED -> "Shizuku is running, but Android Toolbox isn't allowed to use it yet."
+        State.READY -> "Shizuku didn't answer. Try again."
+    }
+}
