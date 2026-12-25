@@ -93,12 +93,12 @@ class MainActivity : Screen() {
             setPadding(dp(14), dp(8), dp(14), dp(8))
             minHeight = dp(40)
             gravity = Gravity.CENTER
-            setOnClickListener { startActivity(Intent(this@MainActivity, AccessActivity::class.java)) }
+            setOnClickListener { startActivity(AccessActivity.gates(this@MainActivity)) }
             role("android.widget.Button")
         }
         addView(pill)
         gap(8)
-        addView(iconButton(R.drawable.ic_settings, "Access and options") { startActivity(Intent(this@MainActivity, AccessActivity::class.java)) })
+        addView(iconButton(R.drawable.ic_settings, "Settings") { startActivity(Intent(this@MainActivity, AccessActivity::class.java)) })
     }, 0)
 
     private fun stripRow() {
@@ -349,7 +349,7 @@ class MainActivity : Screen() {
             s == Shell.State.DENIED -> Triple("Shizuku is running", "Allow Android Toolbox to use it, and every tool wakes up.", "Allow" to { Shell.askPermission() })
             s == Shell.State.READY && !Sys.canWriteSecure && !home.getBoolean("skip_setup", false) ->
                 Triple("One tap, then less Shizuku", "Give Android Toolbox settings access now, and many tools keep working even when Shizuku is off.",
-                    "Set it up" to { startActivity(Intent(this, AccessActivity::class.java)) })
+                    "Set it up" to { startActivity(AccessActivity.gates(this)) })
             else -> return
         }
         notice.wide(column {
@@ -490,7 +490,7 @@ object ToolActions {
             wide(a.text("$missing.".replace("..", "."), 16, 400, a.c.soft), 8)
             if (tool.need == Need.DRAW || tool.need == Need.SHIZUKU_OR_DRAW)
                 wide(a.button("Allow drawing over apps", R.drawable.ic_layers, Screen.Style.MAIN) { close(); a.openOverlayAccess() }, 20)
-            wide(a.button("Open Access", R.drawable.ic_settings) { close(); a.startActivity(Intent(a, AccessActivity::class.java)) }, 10)
+            wide(a.button("Open Access", R.drawable.ic_settings) { close(); a.startActivity(AccessActivity.gates(a)) }, 10)
         }
     }
 }

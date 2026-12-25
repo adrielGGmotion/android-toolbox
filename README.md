@@ -220,9 +220,9 @@ It stops curious people, not someone who knows Android: force stopping or removi
 
 ## Going back
 
-- Every changed setting is remembered with its old value. See **Access**, "What I changed".
+- Every changed setting is remembered with its old value. See **Settings**, "What I changed".
 - The switch on the outlet turns all tools off and puts all of it back, but leaves them plugged in. Press it again and the same tools come back.
-- **Unplug everything** does the same and also empties the outlet. Hold the switch, or find it in Access.
+- **Unplug everything** does the same and also empties the outlet. Hold the switch, or find it in Settings.
 - Resolution, Display size and Shrink ask if you can still read the screen. With no answer in 12 seconds they go back alone, even if the app dies.
 - Unplug everything before you uninstall the app. Android won't put changed settings back by itself.
 - App remover deletes the data of an app. It can bring the app back, but empty.
@@ -274,7 +274,7 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 | `Sheets.kt` | Textures, covers, grids and crosshairs |
 | `Qr.kt` | Makes QR codes |
 | `LabActivity.kt`, `LabMore.kt` | Full screen things, like the ruler and the night clock |
-| `Me.kt` | The card at the end of Access |
+| `Me.kt` | The cards on top of Settings |
 | `Kit.kt`, `Art.kt`, `Blocks.kt`, `Page.kt` | Colors, buttons, sliders, cards and drawings |
 | `Pages*.kt` | One page for each tool |
 

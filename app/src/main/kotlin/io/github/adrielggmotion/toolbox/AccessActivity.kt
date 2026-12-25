@@ -12,28 +12,34 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-/** What the app may do, what it has changed, and a few options. */
+/** Who made it, what the app may do, what it has changed, and a few options. */
 class AccessActivity : Screen() {
     private lateinit var body: LinearLayout
-    private lateinit var me: MeCard
-    private var met = false
+    private val me by lazy { MeCards(this) } // One for as long as the page is open, so it keeps its turn.
+    private lateinit var gates: android.view.View
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         body = column()
-        root.addView(ScrollView(this).apply { addView(body); isVerticalScrollBarEnabled = false; setOnScrollChangeListener { _, _, _, _, _ -> if (::me.isInitialized) me.grow() } }, FrameLayout.LayoutParams(FILL, FILL))
+        root.addView(ScrollView(this).apply { addView(body); isVerticalScrollBarEnabled = false
+            // Who comes here for a missing permission doesn't have to look for it.
+            if (state == null && intent.hasExtra(GATES)) post { scrollTo(0, gates.top - insetTop - dp(16)) }
+        }, FrameLayout.LayoutParams(FILL, FILL))
     }
 
     override fun onInsets() = body.setPadding(dp(20), insetTop + dp(8), dp(20), insetBottom + dp(40))
 
-    private fun head(s: String) = body.wide(text(s, 22, 700).apply { isAccessibilityHeading = true }, 34)
+    private fun head(s: String) = text(s, 22, 700).apply { isAccessibilityHeading = true }.also { body.wide(it, 34) }
 
     override fun onChanged() {
         body.removeAllViews()
         body.addView(iconButton(R.drawable.ic_arrow_back, "Back", Color.TRANSPARENT) { finish() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(10) }
         })
-        body.wide(text("Access", 34, 800).apply { letterSpacing = -.02f }, 14)
+        body.wide(text("Settings", 34, 800).apply { letterSpacing = -.02f }, 14)
+        body.wide(me, 14)
+
+        gates = head("Access")
         body.wide(text("Each tool says what it needs. You choose what to give.", 17, 400, c.soft), 2)
         shizuku()
         val s = Shell.ready
@@ -68,10 +74,6 @@ class AccessActivity : Screen() {
         head("About")
         body.wide(text("Android Toolbox ${BuildInfo.NAME}. No internet permission, no trackers, no ads.", 15, 400, c.soft), 8)
         body.wide(text("Font: Gabarito by Naipe Foundry (OFL). Icons: Material Symbols by Google (Apache 2.0). Shizuku API by RikkaW (MIT).", 15, 400, c.soft), 8)
-
-        head("Made by")
-        me = MeCard(this, met) { met = true }
-        body.wide(me, 14)
     }
 
     private fun shizuku() {
@@ -175,5 +177,10 @@ class AccessActivity : Screen() {
         if (r.isNotEmpty() && r[0] != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(p[0]))
             open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
         onChanged()
+    }
+
+    companion object {
+        private const val GATES = "gates"
+        fun gates(c: android.content.Context) = Intent(c, AccessActivity::class.java).putExtra(GATES, true)
     }
 }

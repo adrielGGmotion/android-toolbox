@@ -247,7 +247,7 @@ object AppLock : Plug("lock") {
         nm.createNotificationChannel(NotificationChannel("lock", "App lock is paused", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(8, Notification.Builder(app, "lock").setSmallIcon(R.drawable.ic_lock_open).setContentTitle("App lock is paused")
             .setContentText("Shizuku stopped, so your locked apps are open. Start it again.").setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(app, 8, Intent(app, AccessActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build())
+            .setContentIntent(PendingIntent.getActivity(app, 8, AccessActivity.gates(app), PendingIntent.FLAG_IMMUTABLE)).build())
     }
 }
 
