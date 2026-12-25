@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -20,7 +22,11 @@ import android.widget.TextView
 class AppItem(val pkg: String, val label: String, val system: Boolean, val opens: Boolean, val game: Boolean)
 
 object Apps {
-    private val icons = LruCache<String, Drawable>(200)
+    /** Drawn once at the size they show, 6 MB of them at most. As they come from the apps, each can take a whole megabyte. */
+    private val icons = object : LruCache<String, Bitmap>(6 shl 20) { override fun sizeOf(key: String, b: Bitmap) = b.allocationByteCount }
+    fun forgetIcons() = icons.evictAll()
+
+    fun small(d: Drawable, px: Int) = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { d.setBounds(0, 0, px, px); d.draw(Canvas(it)) }
 
     fun list(): List<AppItem> {
         val pm = app.packageManager
@@ -44,15 +50,17 @@ object Apps {
         app.packageManager.getApplicationInfo(pkg, PackageManager.MATCH_DISABLED_COMPONENTS); true
     } catch (_: PackageManager.NameNotFoundException) { false }
 
-    fun icon(pkg: String, into: ImageView) {
-        into.tag = pkg
-        icons.get(pkg)?.let { return into.setImageDrawable(it) }
+    fun icon(pkg: String, into: ImageView, size: Int = 42) {
+        val key = "$pkg/$size"
+        into.tag = key
+        icons.get(key)?.let { return into.setImageBitmap(it) }
         into.setImageDrawable(null)
         Work.load({
-            try { app.packageManager.getApplicationIcon(pkg) } catch (_: PackageManager.NameNotFoundException) { app.packageManager.defaultActivityIcon }
-        }) { d ->
-            icons.put(pkg, d)
-            if (into.tag == pkg) into.setImageDrawable(d)
+            val d = try { app.packageManager.getApplicationIcon(pkg) } catch (_: PackageManager.NameNotFoundException) { app.packageManager.defaultActivityIcon }
+            d to try { small(d, dp(size)) } catch (_: IllegalArgumentException) { null } // A picture that only the graphics chip can read.
+        }) { (d, b) ->
+            if (b != null) icons.put(key, b)
+            if (into.tag == key) if (b != null) into.setImageBitmap(b) else into.setImageDrawable(d)
         }
     }
 

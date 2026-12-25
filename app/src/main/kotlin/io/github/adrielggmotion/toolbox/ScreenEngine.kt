@@ -266,7 +266,7 @@ class ScreenEngine {
         // Dots: first without hiding them, to see that they are really there.
         val log = ArrayList<String>()
         fun put(clean: Boolean) = attempt(log, "dots") {
-            showDots(Bundle().apply { putInt(PATTERN, 2); putInt(SIDE, 4096); putBoolean(CLEAN_SHOTS, clean) })
+            showDots(Bundle().apply { putInt(PATTERN, 2); screen().let { putInt(DOTS_W, it.w); putInt(DOTS_H, it.h) }; putBoolean(CLEAN_SHOTS, clean) })
         }
         val clear = Shot.take()
         val failed = put(false)
@@ -511,7 +511,12 @@ class ScreenEngine {
                 t.apply()
                 return
             }
-            val picture = buffer(w, h, draw)
+            val picture = Picture(w, h, draw)
+            // The screen keeps its own hold on it. Ours would only double what it costs.
+            try { put(picture.buffer, now, w, h, clean) } finally { picture.close() }
+        }
+
+        private fun put(picture: HardwareBuffer, now: String, w: Int, h: Int, clean: Boolean) {
             val old = layer
             var problem: Throwable? = null
             for (within in listOf(false, true)) {
@@ -555,33 +560,47 @@ class ScreenEngine {
         private fun touchesPass(): Boolean {
             repeat(6) {
                 Thread.sleep(120)
-                val dump = Runtime.getRuntime().exec(arrayOf("dumpsys", "input")).inputStream.bufferedReader().readText()
-                val lines = dump.lines()
-                val at = lines.indexOfFirst { name in it }
-                if (at >= 0) return lines.subList(at, minOf(at + 6, lines.size)).joinToString(" ").substringAfter(name).substringBefore(" name=").contains("TRUSTED_OVERLAY")
+                val p = ProcessBuilder("dumpsys", "input").redirectErrorStream(true).start()
+                p.outputStream.close()
+                // Line by line: the whole report is long, and only six lines of it matter.
+                val found = p.inputStream.bufferedReader().useLines { l -> l.dropWhile { name !in it }.take(6).joinToString(" ") }
+                p.destroy()
+                if (found.isNotEmpty()) return found.substringAfter(name).substringBefore(" name=").contains("TRUSTED_OVERLAY")
             }
             return true // Not in the list at all, so it can't be in the way.
         }
+    }
 
-        private fun buffer(w: Int, h: Int, draw: (Canvas) -> Unit): HardwareBuffer {
-            val g = Class.forName("android.graphics.GraphicBuffer")
+    /** A drawing in memory that the screen can show as it is. */
+    private class Picture(w: Int, h: Int, draw: (Canvas) -> Unit) : AutoCloseable {
+        private val g = Class.forName("android.graphics.GraphicBuffer")
+        private val gb: Any
+        val buffer: HardwareBuffer
+
+        init {
             val usage = 0x33 or 0x100 or 0x800 // CPU read and write, GPU texture, hardware composer
-            val gb = g.getMethod("create", Int::class.java, Int::class.java, Int::class.java, Int::class.java)
+            gb = g.getMethod("create", Int::class.java, Int::class.java, Int::class.java, Int::class.java)
                 .invoke(null, w, h, PixelFormat.RGBA_8888, usage) ?: throw Refused("No memory for the picture")
             val canvas = g.getMethod("lockCanvas").invoke(gb) as Canvas
             canvas.drawColor(Color.TRANSPARENT, android.graphics.BlendMode.SRC)
             draw(canvas)
             g.getMethod("unlockCanvasAndPost", Canvas::class.java).invoke(gb, canvas)
-            return HardwareBuffer::class.java.getMethod("createFromGraphicBuffer", g).invoke(null, gb) as HardwareBuffer
+            buffer = HardwareBuffer::class.java.getMethod("createFromGraphicBuffer", g).invoke(null, gb) as HardwareBuffer
+        }
+
+        override fun close() {
+            buffer.close()
+            try { g.getMethod("destroy").invoke(gb) } catch (_: Exception) { /* Then it goes with the next clean up. */ }
         }
     }
 
     private fun showDots(s: Bundle) {
         val pattern = s.getInt(PATTERN, 0)
-        val side = s.getInt(SIDE)
+        val w = s.getInt(DOTS_W)
+        val h = s.getInt(DOTS_H)
         val phase = s.getInt(PHASE)
         val block = s.getInt(BLOCK, 1)
-        dots.show(if (pattern == 0) "" else "$pattern/$side/$phase/$block", side, side, s.getBoolean(CLEAN_SHOTS)) { it.drawPaint(Dots.paint(pattern, phase, block)) }
+        dots.show(if (pattern == 0) "" else "$pattern/$w/$h/$phase/$block", w, h, s.getBoolean(CLEAN_SHOTS)) { it.drawPaint(Dots.paint(pattern, phase, block)) }
     }
 
     private fun showSheet(s: Bundle) {
@@ -711,11 +730,19 @@ class ScreenEngine {
             fun take(): Shot? = try {
                 val p = ProcessBuilder("screencap").redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
                 p.outputStream.close()
-                val b = ByteBuffer.wrap(p.inputStream.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+                // The size comes first, so the picture is read once into the right space instead of growing there.
+                val start = ByteArray(12)
+                val s = java.io.DataInputStream(p.inputStream)
+                s.readFully(start)
+                val w = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(0)
+                val h = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
+                if (w !in 1..16_384 || h !in 1..16_384) { p.destroy(); throw java.io.IOException("no picture") }
+                val all = start.copyOf(w * h * 4 + 80)
+                var size = start.size
+                while (size < all.size) { val n = s.read(all, size, all.size - size); if (n < 0) break; size += n }
                 p.waitFor()
-                val w = b.getInt(0)
-                val h = b.getInt(4)
-                val head = b.capacity() - w * h * 4
+                val b = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN)
+                val head = size - w * h * 4
                 if (w > 0 && h > 0 && head in 12..64 && b.getInt(8) in 1..2) Shot(w, h, b, head) else null
             } catch (_: Exception) { null }
         }
@@ -741,7 +768,8 @@ class ScreenEngine {
         const val GEOMETRY = "geometry" // scale x, scale y, x, y
         const val PATTERN = "pattern"
         const val PHASE = "phase"
-        const val SIDE = "side"
+        const val DOTS_W = "dots_w"
+        const val DOTS_H = "dots_h"
         const val BLOCK = "block"
         const val CLEAN_SHOTS = "clean"
         const val SHEET = "sheet" // what Sheets.draw understands

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.util.Log
 
 /** Only in test builds. Presses things from the shell: am broadcast -n <id>/.Poke --es set "place.at=1,2" --es on place */
+private val kept = ArrayList<Any>()
+
 class Poke : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val p = goAsync()
@@ -37,6 +39,15 @@ class Poke : BroadcastReceiver() {
                     val op = "{[7] com.android.server.biometrics.sensors.fingerprint.aidl.FingerprintAuthenticationClient@1, proto=3, owner=bank}"
                     b.append(listOf("[Started] $op", "[Finishing] $op", "[Added] $op", "[Focus entering 1 com.samsung.android.biometrics.app.setting,reason=x]", "[Focus entering 1 com.bank/.Main,reason=Fingerprint]", "[Started] {[8] FaceAuthenticationClient}").joinToString(" ") { "${FingerWatch.means(it)}" } + "; ")
                     b.append("up ${feel(0f, 9.3f, 3f, .08f)}; low ${feel(.3f, 3f, 9.3f, .08f)}; side ${feel(9f, .4f, 3.6f, .08f)}; table ${feel(0f, .05f, 9.8f, .008f)}; bed ${feel(0f, 5f, -8.4f, .08f)}; ")
+                }
+                // 150 icons the way a phone like this has them: two pictures of 324 by 324 each. Kept whole, or the way the lists keep them.
+                i.getStringExtra("icons")?.let { how ->
+                    repeat(150) { n ->
+                        fun part(k: Int) = android.graphics.drawable.BitmapDrawable(app.resources, android.graphics.Bitmap.createBitmap(324, 324, android.graphics.Bitmap.Config.ARGB_8888).also { it.eraseColor(n * 90_000 + k or 0xff000000.toInt()) })
+                        val d = android.graphics.drawable.AdaptiveIconDrawable(part(1), part(9))
+                        kept += if (how == "whole") d else Apps.small(d, dp(42))
+                    }
+                    System.gc(); b.append("kept ${kept.size} $how; ")
                 }
                 i.getStringExtra("refs")?.let { b.append(refs(it)) }
                 i.getStringExtra("off")?.split(' ')?.forEach { b.append("off $it ${Plugs.of(it)!!.turn(false).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }

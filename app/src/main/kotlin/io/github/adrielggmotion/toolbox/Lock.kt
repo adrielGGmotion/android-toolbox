@@ -230,7 +230,7 @@ object AppLock : Plug("lock") {
         val c = Colors(app)
         val v = FrameLayout(app).apply {
             setBackgroundColor(c.bg)
-            addView(ImageView(app).apply { Apps.icon(p, this) }, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER).apply { bottomMargin = dp(120) })
+            addView(ImageView(app).apply { Apps.icon(p, this, 96) }, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER).apply { bottomMargin = dp(120) })
         }
         try {
             Windows.wm.addView(v, Windows.params(-1, -1).apply { format = PixelFormat.OPAQUE; windowAnimations = 0; title = "App lock" })
@@ -307,7 +307,7 @@ class LockActivity : Screen() {
         // Only when the lock itself asked for it. Opened any other way, there is nothing to unlock.
         if (AppLock.asking != pkg || pkg.isEmpty()) return finish()
         AppLock.screen = this
-        art = ImageView(this).apply { Apps.icon(pkg, this) }
+        art = ImageView(this).apply { Apps.icon(pkg, this, 96) }
         say = text("Locked", 16, 500, c.soft).apply { gravity = Gravity.CENTER; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val badge = FrameLayout(this).apply {
             addView(art, FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER))

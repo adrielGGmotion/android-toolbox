@@ -24,7 +24,10 @@ class ShellService() : Binder() {
     private val screen by engine
     private fun stopScreen() { if (engine.isInitialized()) screen.stop() }
 
-    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+    override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
+        try { answer(code, data, reply, flags) } finally { tidySoon(code == SCREEN || code == CHECK) }
+
+    private fun answer(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         when (code) {
             DESTROY -> exitProcess(0)
             EXEC -> {
@@ -78,6 +81,23 @@ class ShellService() : Binder() {
             else -> return super.onTransact(code, data, reply, flags)
         }
         return true
+    }
+
+    /**
+     * Android tells apps when to clean up, but not this process: it isn't one. So it does that by itself
+     * once it has been quiet for a moment. Pictures and reports of the screen can be many megabytes.
+     */
+    @Volatile private var tidied = 0L
+    private val waiting = java.util.concurrent.atomic.AtomicBoolean()
+    private fun tidySoon(big: Boolean) {
+        if (!waiting.compareAndSet(false, true)) return
+        thread(isDaemon = true, name = "tidy") {
+            // Right after screen work, or once a minute at most when it only runs commands.
+            Thread.sleep(if (big) 3000L else maxOf(3000L, 60_000 - (System.nanoTime() - tidied) / 1_000_000))
+            waiting.set(false)
+            tidied = System.nanoTime()
+            Runtime.getRuntime().gc()
+        }
     }
 
     private val fingers by lazy { FingerWatch { screen.reading(it) } }

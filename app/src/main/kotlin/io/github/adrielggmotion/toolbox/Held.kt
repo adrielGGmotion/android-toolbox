@@ -212,7 +212,7 @@ class HoldService : Service() {
             landscape = now
             // Android puts its own size back when the turn is over, so ask again after that.
             for (wait in longArrayOf(0, 600, 1800)) Work.main.postDelayed({
-                Work.io { Held.all().firstOrNull { it == "shrink" || wait == 0L && it in ScreenLook.sheets }?.let { Held.refresh(it) } }
+                Work.io { Held.all().firstOrNull { it == "shrink" || wait == 0L && (it == "dots" || it in ScreenLook.sheets) }?.let { Held.refresh(it) } }
             }, wait)
         }
     }
@@ -425,7 +425,8 @@ object ScreenLook {
             putInt(ScreenEngine.BLOCK, c.int("block", 1))
             putBoolean(ScreenEngine.CLEAN_SHOTS, c.flag("clean", true))
             val s = this@ScreenLook.size()
-            putInt(ScreenEngine.SIDE, maxOf(s.x, s.y))
+            putInt(ScreenEngine.DOTS_W, s.x)
+            putInt(ScreenEngine.DOTS_H, s.y)
         }
     }
 

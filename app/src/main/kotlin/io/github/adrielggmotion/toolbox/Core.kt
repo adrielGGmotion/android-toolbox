@@ -28,6 +28,12 @@ class App : Application() {
             Held.resume()
         }
     }
+
+    /** The app went out of sight. What can be made again doesn't have to wait in memory. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) Apps.forgetIcons()
+    }
 }
 
 /** Outcome of a change. [msg] is written for people: it is shown as is. */
@@ -139,6 +145,6 @@ fun Float.trim(): String = if (this == toInt().toFloat()) toInt().toString() els
 
 /** Keep these two the same as in build.gradle.kts and tools/build.sh. */
 object BuildInfo {
-    const val NAME = "1.8"
-    const val CODE = 10
+    const val NAME = "1.9"
+    const val CODE = 11
 }
