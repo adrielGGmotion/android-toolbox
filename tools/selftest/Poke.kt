@@ -22,6 +22,11 @@ class Poke : BroadcastReceiver() {
                 i.getStringExtra("rules")?.let { home.edit().putString("rules", it).commit() }
                 if (i.hasExtra("stuck")) Work.main.post { while (true) Thread.sleep(1000) }
                 val b = StringBuilder()
+                // Work that lands just as the idle helper closes: every round must answer, and fast.
+                if (i.hasExtra("race")) repeat(4) {
+                    val from = System.nanoTime(); Shell.close(); if (it % 2 == 1) Thread.sleep(30)
+                    b.append("race ${Shell.run("echo hi").text.trim()} ${(System.nanoTime() - from) / 1_000_000}ms; "); Log.i("POKE", "$b")
+                }
                 i.getStringExtra("refs")?.let { b.append(refs(it)) }
                 i.getStringExtra("off")?.split(' ')?.forEach { b.append("off $it ${Plugs.of(it)!!.turn(false).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }
                 i.getStringExtra("on")?.split(' ')?.forEach { b.append("on $it ${Plugs.of(it)!!.turn(true).let { r -> "${r.ok} ${r.msg ?: ""}" }}; ") }

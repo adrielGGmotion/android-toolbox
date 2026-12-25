@@ -50,7 +50,7 @@ object Shell {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            lock.withLock { service = null }
+            lock.withLock { service = null; arrived.signalAll() }
             // The screen effects lived in that process, so put them back if it only restarted.
             Work.io { Held.resume() }
         }
@@ -115,18 +115,21 @@ object Shell {
 
     /** Blocks until the service is up. Never call this on the main thread. */
     private fun binder(): IBinder? {
-        service?.let { if (it.pingBinder()) return it }
+        lock.withLock { service?.let { if (it.pingBinder()) return it else service = null } }
         if (!ready) return null
-        Work.ui {
-            try {
-                Shizuku.bindUserService(args, conn)
-            } catch (e: Exception) {
-                Log.w(TAG, "bind failed", e)
-            }
-        }
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
         return lock.withLock {
-            var left = TimeUnit.SECONDS.toNanos(30)
-            while (service == null && left > 0) left = arrived.awaitNanos(left)
+            // A helper that is just closing can take the new connection down with it, so ask again.
+            while (service == null && ready && System.nanoTime() < end) {
+                Work.ui {
+                    try {
+                        if (service == null) Shizuku.bindUserService(args, conn)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "bind failed", e)
+                    }
+                }
+                arrived.await(1500, TimeUnit.MILLISECONDS)
+            }
             service
         }
     }
@@ -140,12 +143,12 @@ object Shell {
     }
 
     private inline fun <T> call(code: Int, fill: (Parcel) -> Unit, read: (Parcel) -> T): T? {
-        val b = binder() ?: return null
+        busy.incrementAndGet()
+        val b = binder() ?: run { busy.decrementAndGet(); return null }
         Work.main.removeCallbacks(idle)
         Work.main.postDelayed(idle, 60_000)
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
-        busy.incrementAndGet()
         return try {
             fill(data)
             b.transact(code, data, reply, 0)
@@ -187,7 +190,7 @@ object Shell {
 
     /** Ends the helper process. The system then drops every screen effect by itself. */
     fun close() {
-        if (service == null) return
+        lock.withLock { if (service == null) return; service = null }
         Work.ui {
             try {
                 Shizuku.unbindUserService(args, conn, true)
@@ -195,7 +198,6 @@ object Shell {
                 Log.w(TAG, "unbind failed", e)
             }
         }
-        lock.withLock { service = null }
     }
 
     fun needText() = when (state) {

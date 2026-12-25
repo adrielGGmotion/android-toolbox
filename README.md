@@ -274,7 +274,8 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 | `Sheets.kt` | Textures, covers, grids and crosshairs |
 | `Qr.kt` | Makes QR codes |
 | `LabActivity.kt`, `LabMore.kt` | Full screen things, like the ruler and the night clock |
-| `Me.kt` | The cards on top of Settings |
+| `Cards.kt` | The connected cards and shapes that Settings is made of |
+| `Me.kt` | The "Made by" card |
 | `Kit.kt`, `Art.kt`, `Blocks.kt`, `Page.kt` | Colors, buttons, sliders, cards and drawings |
 | `Pages*.kt` | One page for each tool |
 

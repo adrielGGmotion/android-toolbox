@@ -10,7 +10,6 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -19,62 +18,26 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.widget.LinearLayout
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** Who made this: three cards in one group, round on the outside. The picture is inside the app, so nothing is loaded from anywhere. */
-@SuppressLint("ViewConstructor")
-class MeCards(private val a: Screen) : LinearLayout(a) {
-    private val pink = a.getColor(android.R.color.system_accent3_200) // The same in dark, where it can shine.
-
-    init {
-        orientation = VERTICAL
-        addView(Cookie(a, pink), LayoutParams(FILL, WRAP))
-        addView(LinearLayout(a).apply {
-            addView(piece("Profile", "GitHub profile", R.drawable.ic_person, a.c.main, a.c.onMain, false, "https://github.com/adrielGGmotion"), LayoutParams(0, FILL, 1f).apply { marginEnd = dp(GAP) })
-            addView(piece("Sponsor", "GitHub Sponsors", R.drawable.ic_favorite, pink, a.getColor(android.R.color.system_accent3_900), true, "https://github.com/sponsors/adrielGGmotion"), LayoutParams(0, FILL, 1f))
-        }, LayoutParams(FILL, WRAP).apply { topMargin = dp(GAP) })
+/** Who made this. The picture is inside the app, so nothing is loaded from anywhere. */
+fun maker(a: Screen): View {
+    val pink = a.getColor(android.R.color.system_accent3_200) // The same in dark, where it can shine.
+    fun link(label: String, says: String, icon: Int, ink: Int, page: String) = (a.button(label, icon) { a.open(Intent(Intent.ACTION_VIEW, Uri.parse(page)), "This phone has no browser to open it with.") } as IconText).apply {
+        setTextColor(ink)
+        tint(ink)
+        textSize = 18f
+        minimumHeight = dp(76)
+        contentDescription = "$says, opens in the browser"
     }
-
-    /** One of the two cards below. Its corners go round while it's pressed. */
-    @SuppressLint("ClickableViewAccessibility")
-    private fun piece(label: String, says: String, icon: Int, box: Int, ink: Int, last: Boolean, page: String): View {
-        val back = GradientDrawable().apply { setColor(box) }
-        fun corners(t: Float) {
-            fun r(at: Int) = dpf(at + (BIG - at) * t)
-            val left = r(if (last) SMALL else BIG)
-            val right = r(if (last) BIG else SMALL)
-            val top = r(SMALL)
-            back.cornerRadii = floatArrayOf(top, top, top, top, right, right, left, left)
-        }
-        corners(0f)
-        val b = a.button(label, icon) { a.open(Intent(Intent.ACTION_VIEW, Uri.parse(page)), "This phone has no browser to open it with.") } as IconText
-        b.background = pressable(back, ink, BIG)
-        b.setTextColor(ink)
-        b.tint(ink)
-        b.textSize = 18f
-        b.minimumHeight = dp(76)
-        b.contentDescription = "$says, opens in the browser"
-        var at = 0f
-        var run: ValueAnimator? = null
-        b.setOnTouchListener { _, e ->
-            val to = when (e.actionMasked) { MotionEvent.ACTION_DOWN -> 1f; MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> 0f; else -> return@setOnTouchListener false }
-            run?.cancel()
-            if (motionAllowed()) run = ValueAnimator.ofFloat(at, to).apply {
-                duration = if (to == 1f) 140 else 360
-                interpolator = ease
-                addUpdateListener { at = it.animatedValue as Float; corners(at) }
-                start()
-            }
-            false
-        }
-        return b
-    }
-
-    companion object { const val BIG = 32; const val SMALL = 6; const val GAP = 3 }
+    return Cards(a)
+        .line(Piece(Cookie(a, pink), a.c.on))
+        .line(
+            Piece(link("Profile", "GitHub profile", R.drawable.ic_person, a.c.onMain, "https://github.com/adrielGGmotion"), a.c.main, a.c.onMain),
+            Piece(link("Sponsor", "GitHub Sponsors", R.drawable.ic_favorite, a.getColor(android.R.color.system_accent3_900), "https://github.com/sponsors/adrielGGmotion"), pink, a.getColor(android.R.color.system_accent3_900)),
+        )
 }
 
 /** The picture in a cookie with nine bumps, on more cookies. They turn like a knob, and the picture stays upright. */
@@ -85,7 +48,6 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
     private val photo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
-    private val clip = Path()
     private var x = 0f
     private var y = 0f
     private var r = 0f
@@ -116,51 +78,24 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
         photo.shader = BitmapShader(face, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - face.width * s / 2, y - face.height * s / 2) })
         }
-        val big = dpf(MeCards.BIG)
-        val small = dpf(MeCards.SMALL)
-        clip.rewind()
-        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), floatArrayOf(big, big, big, big, small, small, small, small), Path.Direction.CW)
         if (bloom == 0f && run == null) spin(0f, 1f, 1100) { bloom = it }
     }
 
     override fun onDraw(g: Canvas) {
-        g.save()
-        g.clipPath(clip)
-        g.drawColor(c.on)
+        g.insideCard(this)
         val open = bloom
         layer(g, 1.86f, -.35f, .5f, Colors.mix(c.on, c.main, if (c.dark) .16f else .14f), open)
         layer(g, 1.50f, .55f, .25f, Colors.mix(c.on, c.main, if (c.dark) .42f else .36f), open)
         layer(g, 1.22f, -.8f, .5f, pink, open)
         layer(g, 1.08f, 1f, 0f, c.on, open)
-        cookie(x, y, r * (.8f + .2f * open), turn + open)
+        shape.cookie(x, y, r * (.8f + .2f * open), turn + open)
         g.drawPath(shape, photo)
-        g.restore()
     }
 
     private fun layer(g: Canvas, size: Float, ratio: Float, shift: Float, color: Int, open: Float) {
         p.color = color
-        cookie(x, y, r * (1f + (size - 1f) * open), turn * ratio + shift + open * (1 + ratio))
+        shape.cookie(x, y, r * (1f + (size - 1f) * open), turn * ratio + shift + open * (1 + ratio))
         g.drawPath(shape, p)
-    }
-
-    /** Material's nine sided cookie: a star with nine points where every corner is as round as it gets. */
-    private fun cookie(x: Float, y: Float, size: Float, turn: Float) {
-        val out = size / .938f
-        fun point(i: Int): Pair<Float, Float> {
-            val l = if (i % 2 == 0) out else out * .8f
-            val angle = (i * 20.0 - 90 + turn * 40) * Math.PI / 180
-            return x + l * cos(angle).toFloat() to y + l * sin(angle).toFloat()
-        }
-        shape.rewind()
-        var here = point(0)
-        val before = point(-1 + 18)
-        shape.moveTo((before.first + here.first) / 2, (before.second + here.second) / 2)
-        for (i in 0 until 18) {
-            val next = point(i + 1)
-            shape.quadTo(here.first, here.second, (here.first + next.first) / 2, (here.second + next.second) / 2)
-            here = next
-        }
-        shape.close()
     }
 
     // Turning it
