@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.text.LineBreaker
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -45,6 +46,19 @@ class SettingsPage(private val a: Screen) {
         changes()
         head("Options")
         options()
+        head("License")
+        body.wide(
+            Cards(a)
+                .line(
+                    thanks(
+                        R.drawable.ic_description,
+                        "GNU GPL, version 3",
+                        "Free to use, change and share, with no warranty. © 2026 Adriel.",
+                        "gpl-3.0.txt",
+                    )
+                ),
+            12,
+        )
         head("Thanks to")
         credits()
     }
@@ -607,7 +621,7 @@ class SettingsPage(private val a: Screen) {
         )
     }
 
-    /** Someone else's work, with its license one tap away. */
+    /** A piece of work, with its license one tap away. */
     private fun thanks(icon: Int, name: String, what: String, file: String) =
         Piece(
             line(icon, name, what, a.icon(R.drawable.ic_chevron_right, c.soft)).apply {
@@ -617,14 +631,18 @@ class SettingsPage(private val a: Screen) {
                         addView(a.text(name, 24, 700))
                         wide(
                             a.text(
-                                    a.assets.open("licenses/$file").bufferedReader().use {
-                                        it.readText()
+                                    a.assets.open("licenses/$file").bufferedReader().useLines {
+                                        unwrap(it)
                                     },
                                     14,
                                     400,
                                     c.soft,
                                 )
-                                .apply { setTextIsSelectable(true) },
+                                .apply {
+                                    setTextIsSelectable(true)
+                                    // The GPL is long, and careful line breaks take their time.
+                                    breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
+                                },
                             12,
                         )
                     }
@@ -633,6 +651,17 @@ class SettingsPage(private val a: Screen) {
             c.card,
             c.ink,
         )
+
+    /** License files break their lines for a wide screen. This gives a phone whole paragraphs. */
+    private fun unwrap(lines: Sequence<String>) = buildString {
+        var going = false
+        for (l in lines) {
+            val t = l.trim()
+            if (going && t.isNotEmpty()) append(' ') else if (isNotEmpty()) append('\n')
+            append(t)
+            going = t.length > 50 && t.any { it.isLetter() }
+        }
+    }
 
     private fun line(icon: Int, title: String, line: String, end: View? = null) = a.row {
         setPadding(dp(16), dp(12), dp(if (end == null) 20 else 10), dp(12))
