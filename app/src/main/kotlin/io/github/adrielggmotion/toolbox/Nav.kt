@@ -19,10 +19,14 @@ enum class Spot(val title: String, val line: Int, val full: Int) {
 /** What a place has to know how to do. */
 interface Place {
     val view: View
+
     /** Something changed on the phone or in the app. Only the place on the screen hears it. */
     fun update()
+
     fun insets(top: Int, bottom: Int)
+
     fun toTop()
+
     /** True when there was something to close first. */
     fun back() = false
 }
@@ -30,13 +34,23 @@ interface Place {
 /** Names and icons at the bottom, or at the side when the screen is wide. */
 @SuppressLint("ViewConstructor")
 class NavBar(a: Screen, wide: Boolean, pick: (Spot) -> Unit) : LinearLayout(a) {
-    private val items = Spot.entries.map { Item(a, it, wide).apply { setOnClickListener { tick(); pick(spot) } } }
+    private val items =
+        Spot.entries.map {
+            Item(a, it, wide).apply {
+                setOnClickListener {
+                    tick()
+                    pick(spot)
+                }
+            }
+        }
 
     init {
         orientation = if (wide) VERTICAL else HORIZONTAL
         gravity = Gravity.CENTER
         setBackgroundColor(a.c.card)
-        items.forEach { addView(it, if (wide) LayoutParams(FILL, WRAP) else LayoutParams(0, WRAP, 1f)) }
+        items.forEach {
+            addView(it, if (wide) LayoutParams(FILL, WRAP) else LayoutParams(0, WRAP, 1f))
+        }
     }
 
     fun set(now: Spot) = items.forEach { it.set(it.spot == now) }
@@ -44,7 +58,11 @@ class NavBar(a: Screen, wide: Boolean, pick: (Spot) -> Unit) : LinearLayout(a) {
     private class Item(a: Screen, val spot: Spot, wide: Boolean) : LinearLayout(a) {
         private val c = a.c
         private val glyph = a.icon(spot.line, c.soft)
-        private val name = a.text(spot.title, 13, 600, c.soft).apply { gravity = Gravity.CENTER; maxLines = 1 }
+        private val name =
+            a.text(spot.title, 13, 600, c.soft).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+            }
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private var t = 0f
         private var run: ValueAnimator? = null
@@ -67,11 +85,25 @@ class NavBar(a: Screen, wide: Boolean, pick: (Spot) -> Unit) : LinearLayout(a) {
             if (isSelected == on) return
             isSelected = on
             glyph.setImageResource(if (on) spot.full else spot.line)
-            glyph.imageTintList = android.content.res.ColorStateList.valueOf(if (on) c.onOn else c.soft)
+            glyph.imageTintList =
+                android.content.res.ColorStateList.valueOf(if (on) c.onOn else c.soft)
             name.setTextColor(if (on) c.ink else c.soft)
             run?.cancel()
-            if (!isLaidOut || !motionAllowed()) { t = if (on) 1f else 0f; invalidate(); return }
-            run = ValueAnimator.ofFloat(t, if (on) 1f else 0f).apply { duration = 220; interpolator = ease; addUpdateListener { t = it.animatedValue as Float; invalidate() }; start() }
+            if (!isLaidOut || !motionAllowed()) {
+                t = if (on) 1f else 0f
+                invalidate()
+                return
+            }
+            run =
+                ValueAnimator.ofFloat(t, if (on) 1f else 0f).apply {
+                    duration = 220
+                    interpolator = ease
+                    addUpdateListener {
+                        t = it.animatedValue as Float
+                        invalidate()
+                    }
+                    start()
+                }
         }
 
         override fun onDraw(g: Canvas) {

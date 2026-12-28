@@ -15,7 +15,7 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
   <img src="docs/equalizer.png" width="24%" alt="Equalizer">
   <img src="docs/lock.png" width="24%" alt="App lock">
   <img src="docs/tricks.png" width="24%" alt="Volume tricks">
-  <img src="docs/dark.png" width="24%" alt="Dark theme">
+  <img src="docs/tools.png" width="24%" alt="The list of tools, in the dark theme">
 </p>
 
 - **Real filters.** They change the colors of the whole screen, and stay out of screenshots where Android lets them.
@@ -419,7 +419,9 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 | `Kit.kt`, `Art.kt`, `Blocks.kt`, `Page.kt` | Colors, buttons, sliders, cards and drawings |
 | `Pages*.kt` | One page for each tool |
 
-The interface uses Android's own views, without Compose. That keeps the app under 2 MB.
+The interface uses Android's own views, without Compose. That keeps the app at about 2 MB. The code is formatted with [ktfmt](https://github.com/facebook/ktfmt), in its `--kotlinlang-style`.
+
+`tools/selftest` holds test screens. They turn every tool on and off and compare all settings before and after. Only `TEST=1 tools/build.sh` puts them in the app.
 
 ## Thanks
 

@@ -17,15 +17,17 @@ android {
     }
 
     signingConfigs {
-        // Put your own key in tools/debug.keystore to always sign with the same one. It never goes into git.
+        // Put your own key in tools/debug.keystore to always sign with the same one. It never goes
+        // into git.
         // Without it, Android Studio uses the test key it makes for every computer.
         val key = rootProject.file("tools/debug.keystore")
-        if (key.exists()) getByName("debug") {
-            storeFile = key
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
+        if (key.exists())
+            getByName("debug") {
+                storeFile = key
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
     }
 
     buildTypes {
@@ -35,7 +37,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 

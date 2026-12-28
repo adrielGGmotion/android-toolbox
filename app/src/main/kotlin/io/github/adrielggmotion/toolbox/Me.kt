@@ -24,27 +24,63 @@ import kotlin.math.roundToInt
 
 /** Who made this. The picture is inside the app, so nothing is loaded from anywhere. */
 fun maker(a: Screen): View {
-    val pink = a.getColor(android.R.color.system_accent3_200) // The same in dark, where it can shine.
-    fun link(label: String, says: String, icon: Int, ink: Int, page: String) = (a.button(label, icon) { a.open(Intent(Intent.ACTION_VIEW, Uri.parse(page)), "This phone has no browser to open it with.") } as IconText).apply {
-        setTextColor(ink)
-        tint(ink)
-        textSize = 18f
-        minimumHeight = dp(76)
-        contentDescription = "$says, opens in the browser"
-    }
+    val pink =
+        a.getColor(android.R.color.system_accent3_200) // The same in dark, where it can shine.
+    fun link(label: String, says: String, icon: Int, ink: Int, page: String) =
+        (a.button(label, icon) {
+                a.open(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(page)),
+                    "This phone has no browser to open it with.",
+                )
+            } as IconText)
+            .apply {
+                setTextColor(ink)
+                tint(ink)
+                textSize = 18f
+                minimumHeight = dp(76)
+                contentDescription = "$says, opens in the browser"
+            }
     return Cards(a)
         .line(Piece(Cookie(a, pink), a.c.on))
         .line(
-            Piece(link("Profile", "GitHub profile", R.drawable.ic_person, a.c.onMain, "https://github.com/adrielGGmotion"), a.c.main, a.c.onMain),
-            Piece(link("Sponsor", "GitHub Sponsors", R.drawable.ic_favorite, a.getColor(android.R.color.system_accent3_900), "https://github.com/sponsors/adrielGGmotion"), pink, a.getColor(android.R.color.system_accent3_900)),
+            Piece(
+                link(
+                    "Profile",
+                    "GitHub profile",
+                    R.drawable.ic_person,
+                    a.c.onMain,
+                    "https://github.com/adrielGGmotion",
+                ),
+                a.c.main,
+                a.c.onMain,
+            ),
+            Piece(
+                link(
+                    "Sponsor",
+                    "GitHub Sponsors",
+                    R.drawable.ic_favorite,
+                    a.getColor(android.R.color.system_accent3_900),
+                    "https://github.com/sponsors/adrielGGmotion",
+                ),
+                pink,
+                a.getColor(android.R.color.system_accent3_900),
+            ),
         )
 }
 
-/** The picture in a cookie with nine bumps, on more cookies. They turn like a knob, and the picture stays upright. */
+/**
+ * The picture in a cookie with nine bumps, on more cookies. They turn like a knob, and the picture
+ * stays upright.
+ */
 @SuppressLint("ViewConstructor")
 private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
     private val c = a.c
-    private val face = BitmapFactory.decodeResource(resources, R.drawable.me, BitmapFactory.Options().apply { inScaled = false })
+    private val face =
+        BitmapFactory.decodeResource(
+            resources,
+            R.drawable.me,
+            BitmapFactory.Options().apply { inScaled = false },
+        )
     private val photo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
@@ -66,7 +102,12 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
         setWillNotDraw(false)
         setPadding(dp(24), dp(214), dp(24), dp(22))
         addView(a.text("Made by", 16, 500, c.onOn))
-        addView(a.text("Adriel", 46, 800, c.onOn).apply { letterSpacing = -.03f; includeFontPadding = false })
+        addView(
+            a.text("Adriel", 46, 800, c.onOn).apply {
+                letterSpacing = -.03f
+                includeFontPadding = false
+            }
+        )
         addView(a.text("adrielGGmotion", 17, 500, c.onOn).apply { alpha = .8f })
     }
 
@@ -75,9 +116,15 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
         x = w - r * 1.22f
         y = r * 1.24f
         val s = r * 2 / minOf(face.width, face.height)
-        photo.shader = BitmapShader(face, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setLocalMatrix(Matrix().apply { setScale(s, s); postTranslate(x - face.width * s / 2, y - face.height * s / 2) })
-        }
+        photo.shader =
+            BitmapShader(face, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(
+                    Matrix().apply {
+                        setScale(s, s)
+                        postTranslate(x - face.width * s / 2, y - face.height * s / 2)
+                    }
+                )
+            }
         if (bloom == 0f && run == null) spin(0f, 1f, 1100) { bloom = it }
     }
 
@@ -108,12 +155,18 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
 
     private fun spin(from: Float, to: Float, time: Long, step: (Float) -> Unit) {
         run?.cancel()
-        run = ValueAnimator.ofFloat(from, to).apply {
-            duration = time
-            interpolator = if (time > 1000) android.view.animation.PathInterpolator(.05f, .8f, .15f, 1f) else spring
-            addUpdateListener { step(it.animatedValue as Float); invalidate() }
-            start()
-        }
+        run =
+            ValueAnimator.ofFloat(from, to).apply {
+                duration = time
+                interpolator =
+                    if (time > 1000) android.view.animation.PathInterpolator(.05f, .8f, .15f, 1f)
+                    else spring
+                addUpdateListener {
+                    step(it.animatedValue as Float)
+                    invalidate()
+                }
+                start()
+            }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -121,33 +174,52 @@ private class Cookie(a: Screen, private val pink: Int) : LinearLayout(a) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (hypot(e.x - x, e.y - y) > r * 1.5f) return false
-                downX = e.x; downY = e.y; lastX = e.x; held = false
+                downX = e.x
+                downY = e.y
+                lastX = e.x
+                held = false
                 speed = VelocityTracker.obtain()
             }
             MotionEvent.ACTION_MOVE -> {
                 // Up and down still scrolls the page.
                 if (!held && abs(e.x - downX) > slop && abs(e.x - downX) > abs(e.y - downY)) {
                     held = true
-                    run?.cancel(); bloom = 1f
+                    run?.cancel()
+                    bloom = 1f
                     parent.requestDisallowInterceptTouchEvent(true)
                 }
-                if (held) { turnTo(turn + (e.x - lastX) / (r * BUMP) * if (downY > y) -1 else 1); lastX = e.x }
+                if (held) {
+                    turnTo(turn + (e.x - lastX) / (r * BUMP) * if (downY > y) -1 else 1)
+                    lastX = e.x
+                }
             }
             MotionEvent.ACTION_UP -> {
                 speed?.addMovement(e)
                 speed?.computeCurrentVelocity(1000)
                 val v = speed?.xVelocity ?: 0f
-                val push = if (held) (v / (r * BUMP) * .35f * if (downY > y) -1 else 1).coerceIn(-14f, 14f) else 1f
+                val push =
+                    if (held) (v / (r * BUMP) * .35f * if (downY > y) -1 else 1).coerceIn(-14f, 14f)
+                    else 1f
                 val end = (turn + push).roundToInt().toFloat()
-                run?.cancel(); bloom = 1f
-                if (motionAllowed()) spin(turn, end, if (abs(push) > 2) 1400 else 420) { turnTo(it) } else turnTo(end)
-                speed?.recycle(); speed = null
+                run?.cancel()
+                bloom = 1f
+                if (motionAllowed())
+                    spin(turn, end, if (abs(push) > 2) 1400 else 420) { turnTo(it) }
+                else turnTo(end)
+                speed?.recycle()
+                speed = null
             }
-            MotionEvent.ACTION_CANCEL -> { speed?.recycle(); speed = null; if (held) turnTo(turn.roundToInt().toFloat()) }
+            MotionEvent.ACTION_CANCEL -> {
+                speed?.recycle()
+                speed = null
+                if (held) turnTo(turn.roundToInt().toFloat())
+            }
         }
         speed?.addMovement(e)
         return true
     }
 
-    private companion object { const val BUMP = .698f /* 40 degrees, the way from one bump to the next */ }
+    private companion object {
+        const val BUMP = .698f /* 40 degrees, the way from one bump to the next */
+    }
 }

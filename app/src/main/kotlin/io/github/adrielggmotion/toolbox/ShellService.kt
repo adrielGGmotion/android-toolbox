@@ -10,8 +10,8 @@ import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
- * Runs inside Shizuku with the rights of `adb shell`. Shizuku creates it by name, only for this app.
- * It holds no logic of its own: it runs a command, or keeps the screen effects alive.
+ * Runs inside Shizuku with the rights of `adb shell`. Shizuku creates it by name, only for this
+ * app. It holds no logic of its own: it runs a command, or keeps the screen effects alive.
  */
 class ShellService() : Binder() {
     @Suppress("unused") constructor(context: Context) : this()
@@ -22,10 +22,17 @@ class ShellService() : Binder() {
         ScreenEngine()
     }
     private val screen by engine
-    private fun stopScreen() { if (engine.isInitialized()) screen.stop() }
+
+    private fun stopScreen() {
+        if (engine.isInitialized()) screen.stop()
+    }
 
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
-        try { answer(code, data, reply, flags) } finally { tidySoon(code == SCREEN || code == CHECK) }
+        try {
+            answer(code, data, reply, flags)
+        } finally {
+            tidySoon(code == SCREEN || code == CHECK)
+        }
 
     private fun answer(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         when (code) {
@@ -39,41 +46,78 @@ class ShellService() : Binder() {
             }
             SCREEN -> {
                 val state = data.readBundle(javaClass.classLoader) ?: Bundle()
-                val answer = try {
-                    screen.apply(state)
-                } catch (e: Throwable) {
-                    Bundle().apply { putStringArrayList(ScreenEngine.LOG, arrayListOf("engine: $e")) }
-                }
+                val answer =
+                    try {
+                        screen.apply(state)
+                    } catch (e: Throwable) {
+                        Bundle().apply {
+                            putStringArrayList(ScreenEngine.LOG, arrayListOf("engine: $e"))
+                        }
+                    }
                 reply?.writeNoException()
                 reply?.writeBundle(answer)
             }
             CHECK -> {
-                val report = try { screen.check(data.readInt() == 1) } catch (e: Throwable) { "check=stopped $e" }
+                val report =
+                    try {
+                        screen.check(data.readInt() == 1)
+                    } catch (e: Throwable) {
+                        "check=stopped $e"
+                    }
                 reply?.writeNoException()
                 reply?.writeString(report)
             }
             WIFI -> {
-                val all = try { savedWifi() } catch (e: Throwable) { android.util.Log.w("AndroidToolbox", "no wifi list", e); null }
+                val all =
+                    try {
+                        savedWifi()
+                    } catch (e: Throwable) {
+                        android.util.Log.w("AndroidToolbox", "no wifi list", e)
+                        null
+                    }
                 reply?.writeNoException()
                 reply?.writeStringList(all)
             }
             WATCH -> {
-                val ok = try { apps.watch(data.readStrongBinder()); true } catch (e: Throwable) { android.util.Log.w("AndroidToolbox", "can't watch apps", e); false }
+                val ok =
+                    try {
+                        apps.watch(data.readStrongBinder())
+                        true
+                    } catch (e: Throwable) {
+                        android.util.Log.w("AndroidToolbox", "can't watch apps", e)
+                        false
+                    }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
             }
             GHOST -> {
-                val ok = try {
-                    val s = android.view.SurfaceControl.CREATOR.createFromParcel(data)
-                    val t = android.view.SurfaceControl.Transaction()
-                    t.javaClass.getMethod("setSkipScreenshot", android.view.SurfaceControl::class.java, Boolean::class.java).invoke(t, s, true)
-                    t.apply(); true
-                } catch (e: Throwable) { android.util.Log.w("AndroidToolbox", "can't leave a window out", e); false }
+                val ok =
+                    try {
+                        val s = android.view.SurfaceControl.CREATOR.createFromParcel(data)
+                        val t = android.view.SurfaceControl.Transaction()
+                        t.javaClass
+                            .getMethod(
+                                "setSkipScreenshot",
+                                android.view.SurfaceControl::class.java,
+                                Boolean::class.java,
+                            )
+                            .invoke(t, s, true)
+                        t.apply()
+                        true
+                    } catch (e: Throwable) {
+                        android.util.Log.w("AndroidToolbox", "can't leave a window out", e)
+                        false
+                    }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
             }
             FINGER -> {
-                val said = try { fingers.set(data.readInt() == 1, data.readInt() == 1) } catch (e: Throwable) { "$e" }
+                val said =
+                    try {
+                        fingers.set(data.readInt() == 1, data.readInt() == 1)
+                    } catch (e: Throwable) {
+                        "$e"
+                    }
                 reply?.writeNoException()
                 reply?.writeInt(fingers.seen)
                 reply?.writeString(said)
@@ -84,16 +128,20 @@ class ShellService() : Binder() {
     }
 
     /**
-     * Android tells apps when to clean up, but not this process: it isn't one. So it does that by itself
-     * once it has been quiet for a moment. Pictures and reports of the screen can be many megabytes.
+     * Android tells apps when to clean up, but not this process: it isn't one. So it does that by
+     * itself once it has been quiet for a moment. Pictures and reports of the screen can be many
+     * megabytes.
      */
     @Volatile private var tidied = 0L
     private val waiting = java.util.concurrent.atomic.AtomicBoolean()
+
     private fun tidySoon(big: Boolean) {
         if (!waiting.compareAndSet(false, true)) return
         thread(isDaemon = true, name = "tidy") {
             // Right after screen work, or once a minute at most when it only runs commands.
-            Thread.sleep(if (big) 3000L else maxOf(3000L, 60_000 - (System.nanoTime() - tidied) / 1_000_000))
+            Thread.sleep(
+                if (big) 3000L else maxOf(3000L, 60_000 - (System.nanoTime() - tidied) / 1_000_000)
+            )
             waiting.set(false)
             tidied = System.nanoTime()
             Runtime.getRuntime().gc()
@@ -106,36 +154,70 @@ class ShellService() : Binder() {
     /** Name, kind, password and hidden or not, one after the other. */
     @android.annotation.SuppressLint("PrivateApi")
     private fun savedWifi(): List<String> {
-        val service = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "wifi")
-        val wifi = Class.forName("android.net.wifi.IWifiManager\$Stub").getMethod("asInterface", android.os.IBinder::class.java).invoke(null, service)!!
-        val ask = wifi.javaClass.methods.filter { it.name == "getPrivilegedConfiguredNetworks" }.maxBy { it.parameterCount }
-        val who = android.content.AttributionSource.Builder(android.os.Process.myUid()).setPackageName("com.android.shell").build()
+        val service =
+            Class.forName("android.os.ServiceManager")
+                .getMethod("getService", String::class.java)
+                .invoke(null, "wifi")
+        val wifi =
+            Class.forName("android.net.wifi.IWifiManager\$Stub")
+                .getMethod("asInterface", android.os.IBinder::class.java)
+                .invoke(null, service)!!
+        val ask =
+            wifi.javaClass.methods
+                .filter { it.name == "getPrivilegedConfiguredNetworks" }
+                .maxBy { it.parameterCount }
+        val who =
+            android.content.AttributionSource.Builder(android.os.Process.myUid())
+                .setPackageName("com.android.shell")
+                .build()
         var strings = 0
-        val args = ask.parameterTypes.map { t ->
-            when (t) {
-                String::class.java -> if (strings++ == 0) "com.android.shell" else null
-                Bundle::class.java -> Bundle().apply { putParcelable("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE", who) }
-                else -> null
-            }
-        }.toTypedArray()
+        val args =
+            ask.parameterTypes
+                .map { t ->
+                    when (t) {
+                        String::class.java -> if (strings++ == 0) "com.android.shell" else null
+                        Bundle::class.java ->
+                            Bundle().apply {
+                                putParcelable("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE", who)
+                            }
+                        else -> null
+                    }
+                }
+                .toTypedArray()
         val slice = ask.invoke(wifi, *args) ?: return emptyList()
         @Suppress("UNCHECKED_CAST", "DEPRECATION")
-        val list = slice.javaClass.getMethod("getList").invoke(slice) as List<android.net.wifi.WifiConfiguration>
+        val list =
+            slice.javaClass.getMethod("getList").invoke(slice)
+                as List<android.net.wifi.WifiConfiguration>
         @Suppress("DEPRECATION")
-        return list.groupBy { it.SSID to it.preSharedKey }.flatMap { (_, same) ->
-            val w = same[0]
-            val kinds = same.map { x ->
-                when {
-                    x.allowedKeyManagement.get(8) -> "WPA3"
-                    x.allowedKeyManagement.get(1) || x.allowedKeyManagement.get(4) -> "WPA2"
-                    x.allowedKeyManagement.get(2) || x.allowedKeyManagement.get(3) -> "Work or school login"
-                    x.wepKeys.any { !it.isNullOrEmpty() } -> "WEP"
-                    else -> "Open"
-                }
-            }.distinct().sorted().joinToString(" and ")
-            fun bare(s: String?) = s.orEmpty().removeSurrounding("\"")
-            listOf(bare(w.SSID), kinds, bare(w.preSharedKey ?: w.wepKeys.firstOrNull { !it.isNullOrEmpty() }), w.hiddenSSID.toString())
-        }
+        return list
+            .groupBy { it.SSID to it.preSharedKey }
+            .flatMap { (_, same) ->
+                val w = same[0]
+                val kinds =
+                    same
+                        .map { x ->
+                            when {
+                                x.allowedKeyManagement.get(8) -> "WPA3"
+                                x.allowedKeyManagement.get(1) || x.allowedKeyManagement.get(4) ->
+                                    "WPA2"
+                                x.allowedKeyManagement.get(2) || x.allowedKeyManagement.get(3) ->
+                                    "Work or school login"
+                                x.wepKeys.any { !it.isNullOrEmpty() } -> "WEP"
+                                else -> "Open"
+                            }
+                        }
+                        .distinct()
+                        .sorted()
+                        .joinToString(" and ")
+                fun bare(s: String?) = s.orEmpty().removeSurrounding("\"")
+                listOf(
+                    bare(w.SSID),
+                    kinds,
+                    bare(w.preSharedKey ?: w.wepKeys.firstOrNull { !it.isNullOrEmpty() }),
+                    w.hiddenSSID.toString(),
+                )
+            }
     }
 
     private fun exec(cmd: String, timeoutMs: Int): Triple<Int, ByteArray, ByteArray> {
@@ -149,7 +231,12 @@ class ShellService() : Binder() {
         if (!done) p.destroyForcibly()
         a.join(500)
         b.join(500)
-        return Triple(if (done) p.exitValue() else 124, out.toByteArray(), if (done) err.toByteArray() else err.toByteArray() + "Took too long, stopped.".toByteArray())
+        return Triple(
+            if (done) p.exitValue() else 124,
+            out.toByteArray(),
+            if (done) err.toByteArray()
+            else err.toByteArray() + "Took too long, stopped.".toByteArray(),
+        )
     }
 
     private fun InputStream.readInto(keep: java.io.ByteArrayOutputStream, max: Int) {
@@ -179,26 +266,31 @@ class ShellService() : Binder() {
     }
 }
 
-/** Tells the app when another app comes to the front. Android calls, so nothing has to keep looking. */
+/**
+ * Tells the app when another app comes to the front. Android calls, so nothing has to keep looking.
+ */
 @android.annotation.SuppressLint("PrivateApi")
 private class FrontWatch {
-    private val manager: Any = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
+    private val manager: Any =
+        Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)!!
     private var last = ""
     private var tell: android.os.IBinder? = null
-    private val hand = android.os.Handler(android.os.HandlerThread("front").apply { start() }.looper)
+    private val hand =
+        android.os.Handler(android.os.HandlerThread("front").apply { start() }.looper)
     private val look = Runnable { look() }
     private val soon = Runnable { look() }
 
     /** Any call means that something moved. Which one doesn't matter. */
-    private val ear = object : Binder() {
-        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            // Now, for the app lock, and once more when things have settled.
-            if (!hand.hasCallbacks(soon)) hand.post(soon)
-            hand.removeCallbacks(look)
-            hand.postDelayed(look, 120)
-            return true
+    private val ear =
+        object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                // Now, for the app lock, and once more when things have settled.
+                if (!hand.hasCallbacks(soon)) hand.post(soon)
+                hand.removeCallbacks(look)
+                hand.postDelayed(look, 120)
+                return true
+            }
         }
-    }
     private var listening = false
 
     fun watch(to: android.os.IBinder?) {
@@ -206,22 +298,35 @@ private class FrontWatch {
         last = ""
         if (to != null && !listening) {
             val type = Class.forName("android.app.ITaskStackListener")
-            val fake = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, m, _ -> if (m.name == "asBinder") ear else null }
+            val fake =
+                java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, m, _
+                    ->
+                    if (m.name == "asBinder") ear else null
+                }
             manager.javaClass.getMethod("registerTaskStackListener", type).invoke(manager, fake)
             listening = true
         }
         hand.post(look)
     }
 
-    private fun front(): String? = try {
-        val task = manager.javaClass.getMethod("getFocusedRootTaskInfo").invoke(manager) as android.app.TaskInfo?
-        // A permission question sits inside the app's own task, so the app under it is the one that counts.
-        val top = task?.topActivity?.packageName
-        if (top != null && Passing.has(top)) task.baseActivity?.packageName ?: top else top
-    } catch (_: ReflectiveOperationException) {
-        val dump = ProcessBuilder("sh", "-c", "dumpsys activity activities | grep -m1 ResumedActivity").start().inputStream.bufferedReader().readText()
-        Regex(" ([\\w.]+)/").find(dump)?.groupValues?.get(1)
-    }
+    private fun front(): String? =
+        try {
+            val task =
+                manager.javaClass.getMethod("getFocusedRootTaskInfo").invoke(manager)
+                    as android.app.TaskInfo?
+            // A permission question sits inside the app's own task, so the app under it is the one
+            // that counts.
+            val top = task?.topActivity?.packageName
+            if (top != null && Passing.has(top)) task.baseActivity?.packageName ?: top else top
+        } catch (_: ReflectiveOperationException) {
+            val dump =
+                ProcessBuilder("sh", "-c", "dumpsys activity activities | grep -m1 ResumedActivity")
+                    .start()
+                    .inputStream
+                    .bufferedReader()
+                    .readText()
+            Regex(" ([\\w.]+)/").find(dump)?.groupValues?.get(1)
+        }
 
     private fun look() {
         val to = tell ?: return
@@ -229,6 +334,13 @@ private class FrontWatch {
         if (now == last) return
         last = now
         val p = Parcel.obtain()
-        try { p.writeString(now); to.transact(1, p, null, android.os.IBinder.FLAG_ONEWAY) } catch (_: android.os.RemoteException) { tell = null } finally { p.recycle() }
+        try {
+            p.writeString(now)
+            to.transact(1, p, null, android.os.IBinder.FLAG_ONEWAY)
+        } catch (_: android.os.RemoteException) {
+            tell = null
+        } finally {
+            p.recycle()
+        }
     }
 }

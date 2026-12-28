@@ -25,9 +25,11 @@ class Refused(val said: String, detail: String? = null) : Exception(detail ?: sa
  *
  * Phones differ, so there are three ways, and [apply] tries them in the order the app asks for:
  *
- * - [Area]: Android lets the shell user be the "organizer" of a display area, and hands over the real
- *   surface that holds everything on screen, status bar included. The colors change on that surface.
- * - [Copy]: Android gives the shell user a live copy of the screen. The copy goes on top with changed colors.
+ * - [Area]: Android lets the shell user be the "organizer" of a display area, and hands over the
+ *   real surface that holds everything on screen, status bar included. The colors change on that
+ *   surface.
+ * - [Copy]: Android gives the shell user a live copy of the screen. The copy goes on top with
+ *   changed colors.
  * - [Matrix]: with root only. The screen driver itself changes the colors.
  *
  * Area and Copy end with this process: the system drops the surfaces, so a crash can't leave the
@@ -50,15 +52,17 @@ class ScreenEngine {
     /** The copy of the whole display doesn't work on this phone, so it's made from the area. */
     private var skipDisplay = false
 
-    private fun way(id: String): Way? = when (id) {
-        AREA -> area
-        COPY -> copy
-        ROOT -> matrix
-        else -> null
-    }
+    private fun way(id: String): Way? =
+        when (id) {
+            AREA -> area
+            COPY -> copy
+            ROOT -> matrix
+            else -> null
+        }
 
     /** What the app wants on screen. The answer says which way worked, and what the others said. */
-    @Synchronized fun apply(s: Bundle): Bundle {
+    @Synchronized
+    fun apply(s: Bundle): Bundle {
         last = s
         val color = s.getFloatArray(COLOR)
         val geometry = s.getFloatArray(GEOMETRY)
@@ -68,11 +72,19 @@ class ScreenEngine {
         val log = ArrayList<String>()
         skipDisplay = s.getBoolean(SKIP_DISPLAY)
 
-        if (color == null) { used?.stop(); used = null } else {
+        if (color == null) {
+            used?.stop()
+            used = null
+        } else {
             // Nothing to compare when a filter is already on, so the way that is on just goes on.
             val clean = s.getBoolean(CLEAN_FILTERS)
             // Only the copy stays out of screenshots, so it gets its try when that is wanted.
-            val now = used?.takeIf { u -> u.id in order && !(clean && u.id == AREA && order.indexOf(COPY).let { it >= 0 && it < order.indexOf(AREA) }) }
+            val now = used?.takeIf { u ->
+                u.id in order &&
+                    !(clean &&
+                        u.id == AREA &&
+                        order.indexOf(COPY).let { it >= 0 && it < order.indexOf(AREA) })
+            }
             if (now != null && attempt(log, now.id) { now.color(color, clean) } == null) {
                 answer.putString(WAY, now.id)
             } else {
@@ -85,11 +97,17 @@ class ScreenEngine {
                     val check = id !in sure && w.visibleInShots
                     val before = if (check) Shot.take() else null
                     val failed = attempt(log, id) { w.color(color, !check && clean) }
-                    if (failed != null) { w.stop(); answer.putString(SAID, failed); answer.putString("verdict_$id", BAD); continue }
+                    if (failed != null) {
+                        w.stop()
+                        answer.putString(SAID, failed)
+                        answer.putString("verdict_$id", BAD)
+                        continue
+                    }
                     if (check) {
                         val verdict = judge(before, color)
                         log += "$id: looked at the screen, ${verdict.second}"
-                        // A copy of the whole display that shows nothing. The one made from the area may still work.
+                        // A copy of the whole display that shows nothing. The one made from the
+                        // area may still work.
                         if (verdict.first == BAD && id == COPY && copy.source == DISPLAY) {
                             w.stop()
                             skipDisplay = true
@@ -98,12 +116,26 @@ class ScreenEngine {
                             continue
                         }
                         answer.putString("verdict_$id", verdict.first)
-                        if (verdict.first == BAD) { w.stop(); answer.putString(SAID, "The colors didn't change"); continue }
+                        if (verdict.first == BAD) {
+                            w.stop()
+                            answer.putString(SAID, "The colors didn't change")
+                            continue
+                        }
                         if (clean && id == COPY) {
                             w.color(color, true)
                             if (before != null && verdict.first == GOOD) {
                                 Thread.sleep(250)
-                                Shot.take()?.let { answer.putString("verdict_hidden", if (before.distance(it) < before.shaded(color, true).distance(it)) "yes" else "no") }
+                                Shot.take()?.let {
+                                    answer.putString(
+                                        "verdict_hidden",
+                                        if (
+                                            before.distance(it) <
+                                                before.shaded(color, true).distance(it)
+                                        )
+                                            "yes"
+                                        else "no",
+                                    )
+                                }
                             }
                         }
                     }
@@ -121,7 +153,8 @@ class ScreenEngine {
             bent = geometry != null && failed == null
             if (geometry != null) answer.putString(MOVED, failed ?: "")
         }
-        // The copy is taken from inside that surface, so it has to move along, or touches land beside the picture.
+        // The copy is taken from inside that surface, so it has to move along, or touches land
+        // beside the picture.
         attempt(log, "move copy") { copy.move(if (bent) geometry else null) }
 
         val dotsFailed = attempt(log, "dots") { showDots(s) }
@@ -134,8 +167,12 @@ class ScreenEngine {
         return answer
     }
 
-    /** The fingerprint reader starts or stops looking. It needs the screen's own light, so the filter steps aside there. */
-    @Synchronized fun reading(on: Boolean): String {
+    /**
+     * The fingerprint reader starts or stops looking. It needs the screen's own light, so the
+     * filter steps aside there.
+     */
+    @Synchronized
+    fun reading(on: Boolean): String {
         reading = on
         val log = ArrayList<String>()
         last?.let { makeRoom(it, log) }
@@ -145,20 +182,45 @@ class ScreenEngine {
     private fun makeRoom(s: Bundle, log: MutableList<String>) {
         val busy = used != null || dots.there || sheet.there || bent
         var way = if (reading && busy) s.getString(SPOT).orEmpty() else ""
-        // A copy of the screen itself already holds what the area way changed, so there's nothing clear to show.
+        // A copy of the screen itself already holds what the area way changed, so there's nothing
+        // clear to show.
         if (way == HOLE && used != null && used !== copy) way = PAUSE
         val at = s.getFloatArray(SPOT_AT) ?: floatArrayOf(.5f, .9f, .12f)
-        if (way == HOLE && attempt(log, "hole") { hole.show(at, s.getBoolean(CLEAN_FILTERS)) } != null) way = PAUSE
+        if (
+            way == HOLE &&
+                attempt(log, "hole") { hole.show(at, s.getBoolean(CLEAN_FILTERS)) } != null
+        )
+            way = PAUSE
         if (way != HOLE) attempt(log, "hole") { hole.hide() }
         attempt(log, "light") {
-            if (way == LIGHT) screen().let { d ->
-                val (x, y) = d.place(at[0], at[1])
-                light.show("${at.toList()}/${d.turn}", d.w, d.h, s.getBoolean(CLEAN_FILTERS)) { g -> g.drawCircle(x, y, at[2] * d.wide, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }) }
-            } else light.hide()
+            if (way == LIGHT)
+                screen().let { d ->
+                    val (x, y) = d.place(at[0], at[1])
+                    light.show("${at.toList()}/${d.turn}", d.w, d.h, s.getBoolean(CLEAN_FILTERS)) {
+                        g ->
+                        g.drawCircle(
+                            x,
+                            y,
+                            at[2] * d.wide,
+                            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE },
+                        )
+                    }
+                }
+            else light.hide()
         }
-        attempt(log, "pause") { used?.rest(way == PAUSE); dots.rest(way == PAUSE); sheet.rest(way == PAUSE) }
-        // The light under the finger is part of the picture, so a moved picture would light up the wrong place.
-        if (bent) attempt(log, "straight") { val g = if (way.isEmpty()) s.getFloatArray(GEOMETRY) else null; area.move(g); copy.move(g) }
+        attempt(log, "pause") {
+            used?.rest(way == PAUSE)
+            dots.rest(way == PAUSE)
+            sheet.rest(way == PAUSE)
+        }
+        // The light under the finger is part of the picture, so a moved picture would light up the
+        // wrong place.
+        if (bent)
+            attempt(log, "straight") {
+                val g = if (way.isEmpty()) s.getFloatArray(GEOMETRY) else null
+                area.move(g)
+                copy.move(g)
+            }
         if (reading) log += "finger: ${way.ifEmpty { "nothing to do" }}"
     }
 
@@ -166,17 +228,25 @@ class ScreenEngine {
     private class Glass(val w: Int, val h: Int, val turn: Int) {
         val wide = if (turn % 2 == 0) w else h
         private val high = if (turn % 2 == 0) h else w
+
         /** From a place on the upright phone to the same place on the turned one. */
         fun place(fx: Float, fy: Float): Pair<Float, Float> {
             val x = fx * wide
             val y = fy * high
-            return when (turn) { 1 -> y to wide - x; 2 -> wide - x to high - y; 3 -> high - y to x; else -> x to y }
+            return when (turn) {
+                1 -> y to wide - x
+                2 -> wide - x to high - y
+                3 -> high - y to x
+                else -> x to y
+            }
         }
     }
 
     private fun screen(): Glass {
         val g = Class.forName("android.hardware.display.DisplayManagerGlobal")
-        val i = g.getMethod("getDisplayInfo", Int::class.java).invoke(g.getMethod("getInstance").invoke(null), 0)!!
+        val i =
+            g.getMethod("getDisplayInfo", Int::class.java)
+                .invoke(g.getMethod("getInstance").invoke(null), 0)!!
         fun n(f: String) = i.javaClass.getField(f).getInt(i)
         return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
     }
@@ -204,7 +274,17 @@ class ScreenEngine {
                 top = root
                 mirror = sc
             }
-            api.cut(t, top!!, android.graphics.Rect((x - r).toInt(), (y - r).toInt(), (x + r).toInt(), (y + r).toInt()), r)
+            api.cut(
+                t,
+                top!!,
+                android.graphics.Rect(
+                    (x - r).toInt(),
+                    (y - r).toInt(),
+                    (x + r).toInt(),
+                    (y + r).toInt(),
+                ),
+                r,
+            )
             api.skipShots(t, top!!, clean)
             t.apply()
         }
@@ -218,71 +298,124 @@ class ScreenEngine {
             top?.release()
             mirror = null
             top = null
-            if (fromArea) { fromArea = false; if (used !== area) area.stop() }
+            if (fromArea) {
+                fromArea = false
+                if (used !== area) area.stop()
+            }
         }
     }
 
     /** Null when it worked, else words for the person. The raw reason goes to the log. */
-    private inline fun attempt(log: MutableList<String>, what: String, block: () -> Unit): String? = try {
-        block(); null
-    } catch (e: Throwable) {
-        val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
-        log += "$what: ${if (real is Refused) real.message else real.toString().take(300)}"
-        (real as? Refused)?.said ?: "This phone doesn't have the part of Android it needs"
-    }
+    private inline fun attempt(log: MutableList<String>, what: String, block: () -> Unit): String? =
+        try {
+            block()
+            null
+        } catch (e: Throwable) {
+            val real = (e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e
+            log += "$what: ${if (real is Refused) real.message else real.toString().take(300)}"
+            (real as? Refused)?.said ?: "This phone doesn't have the part of Android it needs"
+        }
 
-    @Synchronized fun stop() {
+    @Synchronized
+    fun stop() {
         used?.stop()
         used = null
-        try { hole.hide(); light.hide(); dots.hide(); sheet.hide(); area.stop() } catch (_: Throwable) {}
+        try {
+            hole.hide()
+            light.hide()
+            dots.hide()
+            sheet.hide()
+            area.stop()
+        } catch (_: Throwable) {}
     }
 
     /** Tries every way with a red screen and looks at the result. For the Filter check page. */
     fun check(root: Boolean): String {
         stop()
         val out = StringBuilder()
-        val red = FloatArray(12).also { it[0] = .2126f; it[3] = .7152f; it[6] = .0722f }
+        val red =
+            FloatArray(12).also {
+                it[0] = .2126f
+                it[3] = .7152f
+                it[6] = .0722f
+            }
         for (id in listOf(AREA, COPY) + if (root) listOf(ROOT) else emptyList()) {
             val log = ArrayList<String>()
             val w = way(id)!!
             val before = Shot.take()
             val failed = attempt(log, id) { w.color(red, false) }
-            val said = if (failed != null) "$BAD ${log.last()}" else if (!w.visibleInShots) {
-                Thread.sleep(900)
-                "$UNSURE accepted, but only eyes can see it"
-            } else judge(before, red).let { "${it.first} ${it.second}" }
+            val said =
+                if (failed != null) "$BAD ${log.last()}"
+                else if (!w.visibleInShots) {
+                    Thread.sleep(900)
+                    "$UNSURE accepted, but only eyes can see it"
+                } else judge(before, red).let { "${it.first} ${it.second}" }
             if (failed == null && id == COPY) {
                 // The same again, hidden from screenshots.
                 attempt(log, id) { w.color(red, true) }
                 Thread.sleep(250)
                 val hidden = Shot.take()
-                out.append("copy_hidden=").append(if (before == null || hidden == null) "no picture" else if (before.distance(hidden) < .03) "yes" else "no").append('\n')
+                out.append("copy_hidden=")
+                    .append(
+                        if (before == null || hidden == null) "no picture"
+                        else if (before.distance(hidden) < .03) "yes" else "no"
+                    )
+                    .append('\n')
             }
-            if (id == COPY) out.append("copy_from=").append(copy.source.replace('\n', ' ')).append('\n')
+            if (id == COPY)
+                out.append("copy_from=").append(copy.source.replace('\n', ' ')).append('\n')
             attempt(log, id) { w.stop() }
             Thread.sleep(200)
             out.append(id).append('=').append(said.replace('\n', ' ')).append('\n')
         }
         // Dots: first without hiding them, to see that they are really there.
         val log = ArrayList<String>()
-        fun put(clean: Boolean) = attempt(log, "dots") {
-            showDots(Bundle().apply { putInt(PATTERN, 2); screen().let { putInt(DOTS_W, it.w); putInt(DOTS_H, it.h) }; putBoolean(CLEAN_SHOTS, clean) })
-        }
+        fun put(clean: Boolean) =
+            attempt(log, "dots") {
+                showDots(
+                    Bundle().apply {
+                        putInt(PATTERN, 2)
+                        screen().let {
+                            putInt(DOTS_W, it.w)
+                            putInt(DOTS_H, it.h)
+                        }
+                        putBoolean(CLEAN_SHOTS, clean)
+                    }
+                )
+            }
         val clear = Shot.take()
         val failed = put(false)
-        if (failed != null) out.append("dots=$BAD ${log.last().replace('\n', ' ')}\n") else {
+        if (failed != null) out.append("dots=$BAD ${log.last().replace('\n', ' ')}\n")
+        else {
             Thread.sleep(300)
             val with = Shot.take()
             put(true)
             Thread.sleep(300)
             val clean = Shot.take()
             val lit = clear?.checker() ?: 0.0
-            out.append("dots=").append(if (with == null) "$UNSURE no picture" else if (with.checker() > lit + .2 || lit > .9) "$GOOD ${dots.where}" else "$UNSURE not seen, ${dots.where}").append('\n')
-            out.append("dots_hidden=").append(if (clean == null || with == null) "no picture" else if (clean.checker() < lit + .1) "yes" else "no").append('\n')
+            out.append("dots=")
+                .append(
+                    if (with == null) "$UNSURE no picture"
+                    else if (with.checker() > lit + .2 || lit > .9) "$GOOD ${dots.where}"
+                    else "$UNSURE not seen, ${dots.where}"
+                )
+                .append('\n')
+            out.append("dots_hidden=")
+                .append(
+                    if (clean == null || with == null) "no picture"
+                    else if (clean.checker() < lit + .1) "yes" else "no"
+                )
+                .append('\n')
         }
         attempt(log, "dots") { dots.hide() }
-        out.append("areas=").append(areaNames().filter { !it.startsWith("Leaf:") }.joinToString(" ").ifEmpty { "none" }).append('\n')
-        out.append("parts=").append(api.missing().joinToString(", ").ifEmpty { "all there" }).append('\n')
+        out.append("areas=")
+            .append(
+                areaNames().filter { !it.startsWith("Leaf:") }.joinToString(" ").ifEmpty { "none" }
+            )
+            .append('\n')
+        out.append("parts=")
+            .append(api.missing().joinToString(", ").ifEmpty { "all there" })
+            .append('\n')
         stop()
         return out.toString()
     }
@@ -295,13 +428,20 @@ class ScreenEngine {
             Thread.sleep(180)
             val after = Shot.take() ?: return UNSURE to "couldn't take a picture"
             val same = before.distance(after)
-            val wanted = minOf(before.shaded(m, true).distance(after), before.shaded(m, false).distance(after))
+            val wanted =
+                minOf(
+                    before.shaded(m, true).distance(after),
+                    before.shaded(m, false).distance(after),
+                )
             val change = before.distance(before.shaded(m, true))
             val numbers = "off by %.3f, unchanged would be %.3f".format(wanted, same)
-            last = if (change < .02) UNSURE to "too little to see, $numbers"
-            else if (wanted < same * .6 && wanted < .12) GOOD to numbers
-            else if (same < change * .35) BAD to numbers
-            else UNSURE to "the screen was moving, $numbers" // A video or an animation proves nothing.
+            last =
+                if (change < .02) UNSURE to "too little to see, $numbers"
+                else if (wanted < same * .6 && wanted < .12) GOOD to numbers
+                else if (same < change * .35) BAD to numbers
+                else
+                    UNSURE to
+                        "the screen was moving, $numbers" // A video or an animation proves nothing.
             if (last.first == GOOD) return last
         }
         return last
@@ -309,10 +449,19 @@ class ScreenEngine {
 
     private abstract inner class Way(val id: String, val visibleInShots: Boolean) {
         abstract fun color(m: FloatArray, hideFromShots: Boolean)
+
         abstract fun stop()
+
         /** Out of sight for a moment, and back. */
-        fun rest(on: Boolean) { if (on != resting) { resting = on; hidden(on) } }
+        fun rest(on: Boolean) {
+            if (on != resting) {
+                resting = on
+                hidden(on)
+            }
+        }
+
         protected var resting = false
+
         protected abstract fun hidden(on: Boolean)
     }
 
@@ -320,25 +469,52 @@ class ScreenEngine {
         private var organizer: Any? = null
         private var leashes: List<SurfaceControl> = emptyList()
 
-        fun leash(): SurfaceControl { open(); return leashes[0] }
+        fun leash(): SurfaceControl {
+            open()
+            return leashes[0]
+        }
 
         private fun open() {
             if (leashes.isNotEmpty()) return
             val names = areaNames()
-            // Some phones lost the names of these numbers, but the numbers themselves are the same everywhere.
-            // An area is only taken when the phone lists it, so nothing else on the phone loses its own.
-            val wanted = listOf("WindowedMagnification" to api.feature("FEATURE_WINDOWED_MAGNIFICATION", 4), "FullscreenMagnification" to api.feature("FEATURE_FULLSCREEN_MAGNIFICATION", 5))
-                .filter { (n, _) -> names.any { it.startsWith("$n:") } }
-            if (wanted.isEmpty()) throw Refused("This phone has no screen area to recolor", "no magnification area, has ${names.map { it.substringBefore(':') }.distinct()}")
+            // Some phones lost the names of these numbers, but the numbers themselves are the same
+            // everywhere.
+            // An area is only taken when the phone lists it, so nothing else on the phone loses its
+            // own.
+            val wanted =
+                listOf(
+                        "WindowedMagnification" to api.feature("FEATURE_WINDOWED_MAGNIFICATION", 4),
+                        "FullscreenMagnification" to
+                            api.feature("FEATURE_FULLSCREEN_MAGNIFICATION", 5),
+                    )
+                    .filter { (n, _) -> names.any { it.startsWith("$n:") } }
+            if (wanted.isEmpty())
+                throw Refused(
+                    "This phone has no screen area to recolor",
+                    "no magnification area, has ${names.map { it.substringBefore(':') }.distinct()}",
+                )
             val said = ArrayList<String>()
             for ((name, feature) in wanted) {
-                val o = api.organizer.getConstructor(Executor::class.java).newInstance(Executor { it.run() })
-                val found = (api.organizer.getMethod("registerOrganizer", Int::class.java).invoke(o, feature) as List<*>).filterNotNull().filter {
-                    // Only the phone's own screen: DeX and cast screens keep their normal look.
-                    val info = it.javaClass.getMethod("getDisplayAreaInfo").invoke(it)!!
-                    info.javaClass.getField("displayId").getInt(info) == 0
-                }.map { it.javaClass.getMethod("getLeash").invoke(it) as SurfaceControl }
-                if (found.isNotEmpty() && found.all { name in it.toString() || "name=" !in it.toString() }) {
+                val o =
+                    api.organizer
+                        .getConstructor(Executor::class.java)
+                        .newInstance(Executor { it.run() })
+                val found =
+                    (api.organizer
+                            .getMethod("registerOrganizer", Int::class.java)
+                            .invoke(o, feature) as List<*>)
+                        .filterNotNull()
+                        .filter {
+                            // Only the phone's own screen: DeX and cast screens keep their normal
+                            // look.
+                            val info = it.javaClass.getMethod("getDisplayAreaInfo").invoke(it)!!
+                            info.javaClass.getField("displayId").getInt(info) == 0
+                        }
+                        .map { it.javaClass.getMethod("getLeash").invoke(it) as SurfaceControl }
+                if (
+                    found.isNotEmpty() &&
+                        found.all { name in it.toString() || "name=" !in it.toString() }
+                ) {
                     organizer = o
                     leashes = found
                     return
@@ -349,7 +525,9 @@ class ScreenEngine {
             throw Refused("This phone keeps its screen area to itself", said.joinToString("; "))
         }
 
-        private fun close(o: Any) { api.organizer.getMethod("unregisterOrganizer").invoke(o) }
+        private fun close(o: Any) {
+            api.organizer.getMethod("unregisterOrganizer").invoke(o)
+        }
 
         override fun color(m: FloatArray, hideFromShots: Boolean) {
             open()
@@ -361,6 +539,7 @@ class ScreenEngine {
         }
 
         private var now = IDENTITY
+
         override fun hidden(on: Boolean) {
             val t = SurfaceControl.Transaction()
             for (l in leashes) api.color(t, l, if (on) IDENTITY else now)
@@ -378,10 +557,21 @@ class ScreenEngine {
         override fun stop() {
             if (leashes.isEmpty()) return
             val t = SurfaceControl.Transaction()
-            for (l in leashes) { api.color(t, l, IDENTITY); if (!bent) api.move(t, l, floatArrayOf(1f, 1f, 0f, 0f)) }
+            for (l in leashes) {
+                api.color(t, l, IDENTITY)
+                if (!bent) api.move(t, l, floatArrayOf(1f, 1f, 0f, 0f))
+            }
             t.apply()
             resting = false
-            if (bent || dots.inside || sheet.inside || light.inside || copy.fromArea || hole.fromArea) return
+            if (
+                bent ||
+                    dots.inside ||
+                    sheet.inside ||
+                    light.inside ||
+                    copy.fromArea ||
+                    hole.fromArea
+            )
+                return
             leashes = emptyList()
             organizer?.let(::close)
             organizer = null
@@ -394,25 +584,54 @@ class ScreenEngine {
         /** The copy was made from the area's surface, so that one has to stay. */
         var fromArea = false
             private set
+
         /** Where the copy came from, or why there is none. For the report. */
         var source = "not tried"
             private set
 
-        /** Asks the window manager, and if that says no, copies the surface that the area way already has. */
-        private fun take(): SurfaceControl = fresh().let { (sc, area) -> fromArea = area; sc }
+        /**
+         * Asks the window manager, and if that says no, copies the surface that the area way
+         * already has.
+         */
+        private fun take(): SurfaceControl =
+            fresh().let { (sc, area) ->
+                fromArea = area
+                sc
+            }
 
         /** The copy, and if it was made from the area. */
         fun fresh(): Pair<SurfaceControl, Boolean> {
-            val first = try {
-                val wm = Class.forName("android.view.WindowManagerGlobal").getMethod("getWindowManagerService").invoke(null)!!
-                val sc = SurfaceControl::class.java.getConstructor().newInstance()
-                val ok = wm.javaClass.getMethod("mirrorDisplay", Int::class.java, SurfaceControl::class.java).invoke(wm, 0, sc)
-                if (ok == true && sc.isValid && !skipDisplay) { source = DISPLAY; return sc to false }
-                if (skipDisplay) "the display copy showed nothing" else "mirrorDisplay said $ok, valid ${sc.isValid}"
-            } catch (e: Throwable) { "mirrorDisplay: ${((e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e).toString().take(160)}" }
+            val first =
+                try {
+                    val wm =
+                        Class.forName("android.view.WindowManagerGlobal")
+                            .getMethod("getWindowManagerService")
+                            .invoke(null)!!
+                    val sc = SurfaceControl::class.java.getConstructor().newInstance()
+                    val ok =
+                        wm.javaClass
+                            .getMethod("mirrorDisplay", Int::class.java, SurfaceControl::class.java)
+                            .invoke(wm, 0, sc)
+                    if (ok == true && sc.isValid && !skipDisplay) {
+                        source = DISPLAY
+                        return sc to false
+                    }
+                    if (skipDisplay) "the display copy showed nothing"
+                    else "mirrorDisplay said $ok, valid ${sc.isValid}"
+                } catch (e: Throwable) {
+                    "mirrorDisplay: ${((e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e).toString().take(160)}"
+                }
             source = first
-            val sc = SurfaceControl::class.java.getMethod("mirrorSurface", SurfaceControl::class.java).invoke(null, area.leash()) as SurfaceControl?
-            if (sc == null || !sc.isValid) throw Refused("Android gave no copy of the screen", "$first; mirrorSurface gave $sc")
+            val sc =
+                SurfaceControl::class
+                    .java
+                    .getMethod("mirrorSurface", SurfaceControl::class.java)
+                    .invoke(null, area.leash()) as SurfaceControl?
+            if (sc == null || !sc.isValid)
+                throw Refused(
+                    "Android gave no copy of the screen",
+                    "$first; mirrorSurface gave $sc",
+                )
             source = "area, because $first"
             return sc to true
         }
@@ -431,13 +650,19 @@ class ScreenEngine {
             }
             api.color(t, top!!, m)
             api.skipShots(t, top!!, hideFromShots)
-            if (resting) { t.setVisibility(top!!, true); resting = false }
+            if (resting) {
+                t.setVisibility(top!!, true)
+                resting = false
+            }
             t.apply()
         }
 
-        override fun hidden(on: Boolean) { top?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() } }
+        override fun hidden(on: Boolean) {
+            top?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() }
+        }
 
         private var moved = false
+
         fun move(g: FloatArray?) {
             val m = mirror ?: return
             if (g == null && !moved) return
@@ -468,7 +693,25 @@ class ScreenEngine {
         private var on = false
 
         override fun color(m: FloatArray, hideFromShots: Boolean) {
-            val f = floatArrayOf(m[0], m[1], m[2], 0f, m[3], m[4], m[5], 0f, m[6], m[7], m[8], 0f, m[9], m[10], m[11], 1f)
+            val f =
+                floatArrayOf(
+                    m[0],
+                    m[1],
+                    m[2],
+                    0f,
+                    m[3],
+                    m[4],
+                    m[5],
+                    0f,
+                    m[6],
+                    m[7],
+                    m[8],
+                    0f,
+                    m[9],
+                    m[10],
+                    m[11],
+                    1f,
+                )
             now = "i32 1 " + f.joinToString(" ") { "f %.5f".format(java.util.Locale.ROOT, it) }
             send(now)
             on = true
@@ -476,17 +719,36 @@ class ScreenEngine {
         }
 
         private var now = ""
+
         override fun hidden(on: Boolean) = send(if (on) "i32 0" else now)
 
-        override fun stop() { if (on) { send("i32 0"); on = false; resting = false } }
+        override fun stop() {
+            if (on) {
+                send("i32 0")
+                on = false
+                resting = false
+            }
+        }
 
         private fun send(args: String) {
             val call = "service call SurfaceFlinger 1015 $args"
-            val p = ProcessBuilder(if (android.os.Process.myUid() == 0) listOf("sh", "-c", call) else listOf("su", "-c", call)).redirectErrorStream(true)
-            val text = try {
-                p.start().run { outputStream.close(); inputStream.bufferedReader().readText().also { waitFor() } }
-            } catch (e: java.io.IOException) { throw Refused("There is no root here", e.message) }
-            if ("Parcel(" !in text || "Error" in text || "not permitted" in text) throw Refused("Root said no", text.trim().take(200))
+            val p =
+                ProcessBuilder(
+                        if (android.os.Process.myUid() == 0) listOf("sh", "-c", call)
+                        else listOf("su", "-c", call)
+                    )
+                    .redirectErrorStream(true)
+            val text =
+                try {
+                    p.start().run {
+                        outputStream.close()
+                        inputStream.bufferedReader().readText().also { waitFor() }
+                    }
+                } catch (e: java.io.IOException) {
+                    throw Refused("There is no root here", e.message)
+                }
+            if ("Parcel(" !in text || "Error" in text || "not permitted" in text)
+                throw Refused("Root said no", text.trim().take(200))
         }
     }
 
@@ -496,12 +758,25 @@ class ScreenEngine {
         private var key = ""
         var inside = false
             private set
-        val there get() = layer != null
-        private var resting = false
-        fun rest(on: Boolean) { if (on != resting) { resting = on; layer?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() } } }
-        val where get() = if (inside) "in the area" else "own layer"
 
-        /** [now] names the picture, so the same one isn't drawn twice. Empty takes the layer away. */
+        val there
+            get() = layer != null
+
+        private var resting = false
+
+        fun rest(on: Boolean) {
+            if (on != resting) {
+                resting = on
+                layer?.let { SurfaceControl.Transaction().setVisibility(it, !on).apply() }
+            }
+        }
+
+        val where
+            get() = if (inside) "in the area" else "own layer"
+
+        /**
+         * [now] names the picture, so the same one isn't drawn twice. Empty takes the layer away.
+         */
         fun show(now: String, w: Int, h: Int, clean: Boolean, draw: (Canvas) -> Unit) {
             if (now.isEmpty()) return hide()
             layer?.let { l ->
@@ -513,7 +788,11 @@ class ScreenEngine {
             }
             val picture = Picture(w, h, draw)
             // The screen keeps its own hold on it. Ours would only double what it costs.
-            try { put(picture.buffer, now, w, h, clean) } finally { picture.close() }
+            try {
+                put(picture.buffer, now, w, h, clean)
+            } finally {
+                picture.close()
+            }
         }
 
         private fun put(picture: HardwareBuffer, now: String, w: Int, h: Int, clean: Boolean) {
@@ -521,13 +800,18 @@ class ScreenEngine {
             var problem: Throwable? = null
             for (within in listOf(false, true)) {
                 try {
-                    val b = SurfaceControl.Builder().setName(name).setBufferSize(w, h).setFormat(PixelFormat.RGBA_8888)
+                    val b =
+                        SurfaceControl.Builder()
+                            .setName(name)
+                            .setBufferSize(w, h)
+                            .setFormat(PixelFormat.RGBA_8888)
                     if (within) b.setParent(area.leash())
                     val fresh = b.build()
                     val t = SurfaceControl.Transaction()
                     api.picture(t, fresh, picture)
                     if (!within) api.stack(t, fresh)
-                    t.setLayer(fresh, if (within) Int.MAX_VALUE - 9 + z else TOP + z).setVisibility(fresh, true)
+                    t.setLayer(fresh, if (within) Int.MAX_VALUE - 9 + z else TOP + z)
+                        .setVisibility(fresh, true)
                     api.skipShots(t, fresh, clean)
                     api.trust(t, fresh)
                     old?.let { t.reparent(it, null) }
@@ -543,13 +827,18 @@ class ScreenEngine {
                     inside = within
                     resting = false
                     return
-                } catch (e: Throwable) { problem = problem ?: e }
+                } catch (e: Throwable) {
+                    problem = problem ?: e
+                }
             }
             throw problem!!
         }
 
         fun hide() {
-            layer?.let { SurfaceControl.Transaction().reparent(it, null).apply(); it.release() }
+            layer?.let {
+                SurfaceControl.Transaction().reparent(it, null).apply()
+                it.release()
+            }
             layer = null
             key = ""
             inside = false
@@ -563,9 +852,16 @@ class ScreenEngine {
                 val p = ProcessBuilder("dumpsys", "input").redirectErrorStream(true).start()
                 p.outputStream.close()
                 // Line by line: the whole report is long, and only six lines of it matter.
-                val found = p.inputStream.bufferedReader().useLines { l -> l.dropWhile { name !in it }.take(6).joinToString(" ") }
+                val found =
+                    p.inputStream.bufferedReader().useLines { l ->
+                        l.dropWhile { name !in it }.take(6).joinToString(" ")
+                    }
                 p.destroy()
-                if (found.isNotEmpty()) return found.substringAfter(name).substringBefore(" name=").contains("TRUSTED_OVERLAY")
+                if (found.isNotEmpty())
+                    return found
+                        .substringAfter(name)
+                        .substringBefore(" name=")
+                        .contains("TRUSTED_OVERLAY")
             }
             return true // Not in the list at all, so it can't be in the way.
         }
@@ -579,18 +875,32 @@ class ScreenEngine {
 
         init {
             val usage = 0x33 or 0x100 or 0x800 // CPU read and write, GPU texture, hardware composer
-            gb = g.getMethod("create", Int::class.java, Int::class.java, Int::class.java, Int::class.java)
-                .invoke(null, w, h, PixelFormat.RGBA_8888, usage) ?: throw Refused("No memory for the picture")
+            gb =
+                g.getMethod(
+                        "create",
+                        Int::class.java,
+                        Int::class.java,
+                        Int::class.java,
+                        Int::class.java,
+                    )
+                    .invoke(null, w, h, PixelFormat.RGBA_8888, usage)
+                    ?: throw Refused("No memory for the picture")
             val canvas = g.getMethod("lockCanvas").invoke(gb) as Canvas
             canvas.drawColor(Color.TRANSPARENT, android.graphics.BlendMode.SRC)
             draw(canvas)
             g.getMethod("unlockCanvasAndPost", Canvas::class.java).invoke(gb, canvas)
-            buffer = HardwareBuffer::class.java.getMethod("createFromGraphicBuffer", g).invoke(null, gb) as HardwareBuffer
+            buffer =
+                HardwareBuffer::class.java.getMethod("createFromGraphicBuffer", g).invoke(null, gb)
+                    as HardwareBuffer
         }
 
         override fun close() {
             buffer.close()
-            try { g.getMethod("destroy").invoke(gb) } catch (_: Exception) { /* Then it goes with the next clean up. */ }
+            try {
+                g.getMethod("destroy").invoke(gb)
+            } catch (_: Exception) {
+                /* Then it goes with the next clean up. */
+            }
         }
     }
 
@@ -600,14 +910,23 @@ class ScreenEngine {
         val h = s.getInt(DOTS_H)
         val phase = s.getInt(PHASE)
         val block = s.getInt(BLOCK, 1)
-        dots.show(if (pattern == 0) "" else "$pattern/$w/$h/$phase/$block", w, h, s.getBoolean(CLEAN_SHOTS)) { it.drawPaint(Dots.paint(pattern, phase, block)) }
+        dots.show(
+            if (pattern == 0) "" else "$pattern/$w/$h/$phase/$block",
+            w,
+            h,
+            s.getBoolean(CLEAN_SHOTS),
+        ) {
+            it.drawPaint(Dots.paint(pattern, phase, block))
+        }
     }
 
     private fun showSheet(s: Bundle) {
         val spec = s.getString(SHEET).orEmpty()
         val w = s.getInt(SHEET_W)
         val h = s.getInt(SHEET_H)
-        sheet.show(if (spec.isEmpty()) "" else "$spec/$w/$h", w, h, s.getBoolean(SHEET_CLEAN)) { Sheets.draw(it, w, h, spec, s.getFloat(SHEET_DENSITY, 2f)) }
+        sheet.show(if (spec.isEmpty()) "" else "$spec/$w/$h", w, h, s.getBoolean(SHEET_CLEAN)) {
+            Sheets.draw(it, w, h, spec, s.getFloat(SHEET_DENSITY, 2f))
+        }
     }
 
     /** Every hidden part in one place. A part that is missing only breaks what really needs it. */
@@ -615,15 +934,24 @@ class ScreenEngine {
         private val tx = SurfaceControl.Transaction::class.java
         private val sc = SurfaceControl::class.java
         private val f = Float::class.java
-        private val setColor by lazy { tx.getMethod("setColorTransform", sc, FloatArray::class.java, FloatArray::class.java) }
+        private val setColor by lazy {
+            tx.getMethod("setColorTransform", sc, FloatArray::class.java, FloatArray::class.java)
+        }
         private val setMatrix by lazy { tx.getMethod("setMatrix", sc, f, f, f, f) }
         private val setPosition by lazy { tx.getMethod("setPosition", sc, f, f) }
         val organizer: Class<*> by lazy { Class.forName("android.window.DisplayAreaOrganizer") }
 
         /** The number of a display area, by its name where the phone still has it. */
-        fun feature(name: String, usual: Int): Int = try { organizer.getField(name).getInt(null) } catch (_: NoSuchFieldException) { usual }
+        fun feature(name: String, usual: Int): Int =
+            try {
+                organizer.getField(name).getInt(null)
+            } catch (_: NoSuchFieldException) {
+                usual
+            }
 
-        fun color(t: SurfaceControl.Transaction, s: SurfaceControl, m: FloatArray) { setColor.invoke(t, s, m.copyOfRange(0, 9), m.copyOfRange(9, 12)) }
+        fun color(t: SurfaceControl.Transaction, s: SurfaceControl, m: FloatArray) {
+            setColor.invoke(t, s, m.copyOfRange(0, 9), m.copyOfRange(9, 12))
+        }
 
         fun move(t: SurfaceControl.Transaction, s: SurfaceControl, g: FloatArray) {
             setMatrix.invoke(t, s, g[0], 0f, 0f, g[1])
@@ -631,11 +959,22 @@ class ScreenEngine {
         }
 
         /** Puts a layer of our own on the phone's screen, beside everything the system draws. */
-        fun stack(t: SurfaceControl.Transaction, s: SurfaceControl) { tx.getMethod("setLayerStack", sc, Int::class.java).invoke(t, s, 0) }
+        fun stack(t: SurfaceControl.Transaction, s: SurfaceControl) {
+            tx.getMethod("setLayerStack", sc, Int::class.java).invoke(t, s, 0)
+        }
 
         /** Only what is inside [r] shows, with round corners. */
-        fun cut(t: SurfaceControl.Transaction, s: SurfaceControl, r: android.graphics.Rect, corner: Float) {
-            try { t.setCrop(s, r) } catch (_: NoSuchMethodError) { tx.getMethod("setWindowCrop", sc, android.graphics.Rect::class.java).invoke(t, s, r) }
+        fun cut(
+            t: SurfaceControl.Transaction,
+            s: SurfaceControl,
+            r: android.graphics.Rect,
+            corner: Float,
+        ) {
+            try {
+                t.setCrop(s, r)
+            } catch (_: NoSuchMethodError) {
+                tx.getMethod("setWindowCrop", sc, android.graphics.Rect::class.java).invoke(t, s, r)
+            }
             tx.getMethod("setCornerRadius", sc, f).invoke(t, s, corner)
         }
 
@@ -648,16 +987,28 @@ class ScreenEngine {
         }
 
         fun skipShots(t: SurfaceControl.Transaction, s: SurfaceControl, on: Boolean) {
-            try { tx.getMethod("setSkipScreenshot", sc, Boolean::class.java).invoke(t, s, on) } catch (_: NoSuchMethodException) {}
+            try {
+                tx.getMethod("setSkipScreenshot", sc, Boolean::class.java).invoke(t, s, on)
+            } catch (_: NoSuchMethodException) {}
         }
 
         fun picture(t: SurfaceControl.Transaction, s: SurfaceControl, b: HardwareBuffer) {
-            try { t.setBuffer(s, b) } catch (_: NoSuchMethodError) { tx.getMethod("setBuffer", sc, HardwareBuffer::class.java).invoke(t, s, b) }
+            try {
+                t.setBuffer(s, b)
+            } catch (_: NoSuchMethodError) {
+                tx.getMethod("setBuffer", sc, HardwareBuffer::class.java).invoke(t, s, b)
+            }
         }
 
         fun missing(): List<String> {
             val out = ArrayList<String>()
-            fun need(what: String, look: () -> Any?) { try { look() } catch (e: Throwable) { out += "$what missing" } }
+            fun need(what: String, look: () -> Any?) {
+                try {
+                    look()
+                } catch (e: Throwable) {
+                    out += "$what missing"
+                }
+            }
             need("setColorTransform") { setColor }
             need("setMatrix") { setMatrix }
             need("setPosition") { setPosition }
@@ -669,14 +1020,23 @@ class ScreenEngine {
             need("registerOrganizer") { organizer.getMethod("registerOrganizer", Int::class.java) }
             need("name of area 4") { organizer.getField("FEATURE_WINDOWED_MAGNIFICATION") }
             need("name of area 5") { organizer.getField("FEATURE_FULLSCREEN_MAGNIFICATION") }
-            need("mirrorDisplay") { Class.forName("android.view.IWindowManager").methods.first { it.name == "mirrorDisplay" } }
+            need("mirrorDisplay") {
+                Class.forName("android.view.IWindowManager").methods.first {
+                    it.name == "mirrorDisplay"
+                }
+            }
             need("GraphicBuffer") { Class.forName("android.graphics.GraphicBuffer") }
             return out
         }
     }
 
     /** A picture of the screen, only kept in memory and only as long as it takes to compare two. */
-    private class Shot(private val w: Int, private val h: Int, private val px: ByteBuffer, private val at: Int) {
+    private class Shot(
+        private val w: Int,
+        private val h: Int,
+        private val px: ByteBuffer,
+        private val at: Int,
+    ) {
         /** 40 by 80 spots, as red, green and blue from 0 to 1. */
         private val spots: FloatArray by lazy {
             FloatArray(40 * 80 * 3).also { o ->
@@ -688,7 +1048,8 @@ class ScreenEngine {
             }
         }
         private var fixed: FloatArray? = null
-        private val colors get() = fixed ?: spots
+        private val colors
+            get() = fixed ?: spots
 
         fun distance(b: Shot): Double {
             var sum = 0.0
@@ -701,13 +1062,20 @@ class ScreenEngine {
             val o = FloatArray(spots.size)
             for (i in spots.indices step 3) for (row in 0..2) {
                 fun v(c: Int) = if (linear) spots[i + c].pow(2.2f) else spots[i + c]
-                val r = (m[row] * v(0) + m[3 + row] * v(1) + m[6 + row] * v(2) + m[9 + row]).coerceIn(0f, 1f)
+                val r =
+                    (m[row] * v(0) + m[3 + row] * v(1) + m[6 + row] * v(2) + m[9 + row]).coerceIn(
+                        0f,
+                        1f,
+                    )
                 o[i + row] = if (linear) r.pow(1 / 2.2f) else r
             }
             return Shot(w, h, px, at).also { it.fixed = o }
         }
 
-        /** How many of the spots follow the half pattern: black here, and not black right beside it or already dark. */
+        /**
+         * How many of the spots follow the half pattern: black here, and not black right beside it
+         * or already dark.
+         */
         fun checker(): Double {
             var hit = 0
             var all = 0
@@ -724,27 +1092,49 @@ class ScreenEngine {
             return if (all == 0) 1.0 else hit.toDouble() / all
         }
 
-        private fun light(x: Int, y: Int): Int { val i = at + (y * w + x) * 4; return maxOf(px.get(i).toInt() and 255, px.get(i + 1).toInt() and 255, px.get(i + 2).toInt() and 255) }
+        private fun light(x: Int, y: Int): Int {
+            val i = at + (y * w + x) * 4
+            return maxOf(
+                px.get(i).toInt() and 255,
+                px.get(i + 1).toInt() and 255,
+                px.get(i + 2).toInt() and 255,
+            )
+        }
 
         companion object {
-            fun take(): Shot? = try {
-                val p = ProcessBuilder("screencap").redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null"))).start()
-                p.outputStream.close()
-                // The size comes first, so the picture is read once into the right space instead of growing there.
-                val start = ByteArray(12)
-                val s = java.io.DataInputStream(p.inputStream)
-                s.readFully(start)
-                val w = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(0)
-                val h = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
-                if (w !in 1..16_384 || h !in 1..16_384) { p.destroy(); throw java.io.IOException("no picture") }
-                val all = start.copyOf(w * h * 4 + 80)
-                var size = start.size
-                while (size < all.size) { val n = s.read(all, size, all.size - size); if (n < 0) break; size += n }
-                p.waitFor()
-                val b = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN)
-                val head = size - w * h * 4
-                if (w > 0 && h > 0 && head in 12..64 && b.getInt(8) in 1..2) Shot(w, h, b, head) else null
-            } catch (_: Exception) { null }
+            fun take(): Shot? =
+                try {
+                    val p =
+                        ProcessBuilder("screencap")
+                            .redirectError(ProcessBuilder.Redirect.to(java.io.File("/dev/null")))
+                            .start()
+                    p.outputStream.close()
+                    // The size comes first, so the picture is read once into the right space
+                    // instead of growing there.
+                    val start = ByteArray(12)
+                    val s = java.io.DataInputStream(p.inputStream)
+                    s.readFully(start)
+                    val w = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(0)
+                    val h = ByteBuffer.wrap(start).order(ByteOrder.LITTLE_ENDIAN).getInt(4)
+                    if (w !in 1..16_384 || h !in 1..16_384) {
+                        p.destroy()
+                        throw java.io.IOException("no picture")
+                    }
+                    val all = start.copyOf(w * h * 4 + 80)
+                    var size = start.size
+                    while (size < all.size) {
+                        val n = s.read(all, size, all.size - size)
+                        if (n < 0) break
+                        size += n
+                    }
+                    p.waitFor()
+                    val b = ByteBuffer.wrap(all).order(ByteOrder.LITTLE_ENDIAN)
+                    val head = size - w * h * 4
+                    if (w > 0 && h > 0 && head in 12..64 && b.getInt(8) in 1..2) Shot(w, h, b, head)
+                    else null
+                } catch (_: Exception) {
+                    null
+                }
         }
     }
 
@@ -781,7 +1171,8 @@ class ScreenEngine {
         const val SKIP_DISPLAY = "skip_display"
         private const val DISPLAY = "display"
         const val SPOT = "spot" // what happens over the fingerprint reader
-        const val SPOT_AT = "spot_at" // x and y as a part of the upright screen, radius as a part of its width
+        const val SPOT_AT =
+            "spot_at" // x and y as a part of the upright screen, radius as a part of its width
         const val HOLE = "hole"
         const val LIGHT = "light"
         const val PAUSE = "pause"
@@ -800,27 +1191,43 @@ class ScreenEngine {
 
         /** Names of the parts Android splits the screen into, like WindowedMagnification:0:31. */
         fun areaNames(): List<String> {
-            val dump = ProcessBuilder("sh", "-c", "dumpsys activity containers; dumpsys window containers").start().run { outputStream.close(); inputStream.bufferedReader().readText() }
-            return Regex("[A-Z][A-Za-z]+:\\d+:\\d+").findAll(dump).map { it.value }.distinct().toList()
+            val dump =
+                ProcessBuilder("sh", "-c", "dumpsys activity containers; dumpsys window containers")
+                    .start()
+                    .run {
+                        outputStream.close()
+                        inputStream.bufferedReader().readText()
+                    }
+            return Regex("[A-Z][A-Za-z]+:\\d+:\\d+")
+                .findAll(dump)
+                .map { it.value }
+                .distinct()
+                .toList()
         }
     }
 }
 
 /** The pixel patterns. Black pixels are off pixels on an OLED screen. */
 object Dots {
-    class Pattern(val id: Int, val name: String, val off: Int, val cells: (x: Int, y: Int) -> Boolean)
-
-    val all = listOf(
-        Pattern(1, "Quarter", 25) { x, y -> x % 2 == 0 && y % 2 == 0 },
-        Pattern(2, "Half", 50) { x, y -> (x + y) % 2 == 0 },
-        Pattern(3, "Rows", 50) { _, y -> y % 2 == 0 },
-        Pattern(4, "Heavy", 75) { x, y -> !(x % 2 == 0 && y % 2 == 0) },
-        Pattern(5, "Columns", 50) { x, _ -> x % 2 == 0 },
-        Pattern(6, "Diagonal", 25) { x, y -> (x + y) % 4 == 0 },
-        Pattern(7, "Wide diagonal", 50) { x, y -> (x + y) % 4 < 2 },
-        Pattern(8, "Bricks", 50) { x, y -> (x / 2 + y / 2) % 2 == 0 },
-        Pattern(9, "Rare", 12) { x, y -> x % 4 == 0 && y % 4 == 0 || x % 4 == 2 && y % 4 == 2 },
+    class Pattern(
+        val id: Int,
+        val name: String,
+        val off: Int,
+        val cells: (x: Int, y: Int) -> Boolean,
     )
+
+    val all =
+        listOf(
+            Pattern(1, "Quarter", 25) { x, y -> x % 2 == 0 && y % 2 == 0 },
+            Pattern(2, "Half", 50) { x, y -> (x + y) % 2 == 0 },
+            Pattern(3, "Rows", 50) { _, y -> y % 2 == 0 },
+            Pattern(4, "Heavy", 75) { x, y -> !(x % 2 == 0 && y % 2 == 0) },
+            Pattern(5, "Columns", 50) { x, _ -> x % 2 == 0 },
+            Pattern(6, "Diagonal", 25) { x, y -> (x + y) % 4 == 0 },
+            Pattern(7, "Wide diagonal", 50) { x, y -> (x + y) % 4 < 2 },
+            Pattern(8, "Bricks", 50) { x, y -> (x / 2 + y / 2) % 2 == 0 },
+            Pattern(9, "Rare", 12) { x, y -> x % 4 == 0 && y % 4 == 0 || x % 4 == 2 && y % 4 == 2 },
+        )
 
     fun of(id: Int) = all.firstOrNull { it.id == id } ?: all[1]
 
@@ -828,8 +1235,10 @@ object Dots {
     fun paint(id: Int, phase: Int, zoom: Int = 1, color: Int = Color.BLACK): Paint {
         val p = of(id)
         val b = Bitmap.createBitmap(4 * zoom, 4 * zoom, Bitmap.Config.ARGB_8888)
-        for (y in 0 until 4 * zoom) for (x in 0 until 4 * zoom)
-            if (p.cells(x / zoom + (phase and 1), y / zoom + (phase shr 1 and 1))) b.setPixel(x, y, color)
+        for (y in 0 until 4 * zoom) for (x in 0 until 4 * zoom) if (
+            p.cells(x / zoom + (phase and 1), y / zoom + (phase shr 1 and 1))
+        )
+            b.setPixel(x, y, color)
         return Paint().apply {
             isFilterBitmap = false
             shader = BitmapShader(b, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)

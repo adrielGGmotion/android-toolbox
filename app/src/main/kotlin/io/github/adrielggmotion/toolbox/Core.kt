@@ -42,6 +42,7 @@ class Res(val ok: Boolean, val msg: String? = null) {
 
     companion object {
         val OK = Res(true)
+
         fun fail(msg: String) = Res(false, msg)
     }
 }
@@ -50,14 +51,18 @@ object Work {
     val main = Handler(Looper.getMainLooper())
 
     /** One thread on purpose: changes to the phone happen in the order they were asked for. */
-    private val io: ScheduledExecutorService =
-        Executors.newSingleThreadScheduledExecutor { Thread(it, "toolbox-io") }
+    private val io: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor {
+        Thread(it, "toolbox-io")
+    }
 
     /** For slow reads (app lists, dumps) that must not hold back a switch. */
-    private val slow = Executors.newFixedThreadPool(2) { Thread(it, "toolbox-slow").apply { isDaemon = true } }
+    private val slow =
+        Executors.newFixedThreadPool(2) { Thread(it, "toolbox-slow").apply { isDaemon = true } }
 
     fun io(block: () -> Unit) = io.execute { guard(block) }
+
     fun slow(block: () -> Unit) = slow.execute { guard(block) }
+
     fun ui(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
@@ -69,19 +74,26 @@ object Work {
     }
 
     /**
-     * The files of other apps stay open until the next clean up of memory, and the heap here is so small that Android
-     * sees no reason for one. After reading names and icons, ask for it.
+     * The files of other apps stay open until the next clean up of memory, and the heap here is so
+     * small that Android sees no reason for one. After reading names and icons, ask for it.
      */
-    fun tidySoon() { main.removeCallbacks(tidy); main.postDelayed(tidy, 1200) }
+    fun tidySoon() {
+        main.removeCallbacks(tidy)
+        main.postDelayed(tidy, 1200)
+    }
+
     private val tidy = Runnable { slow { Runtime.getRuntime().gc() } }
 
-    private fun guard(block: () -> Unit) = try {
-        block()
-    } catch (e: Throwable) {
-        Log.e(TAG, "background work failed", e)
-        Trouble.note("app", "${e.javaClass.simpleName} ${e.message ?: ""}")
-        ui { Bus.say("That didn't work on this phone. Filter check has a report that says why.") }
-    }
+    private fun guard(block: () -> Unit) =
+        try {
+            block()
+        } catch (e: Throwable) {
+            Log.e(TAG, "background work failed", e)
+            Trouble.note("app", "${e.javaClass.simpleName} ${e.message ?: ""}")
+            ui {
+                Bus.say("That didn't work on this phone. Filter check has a report that says why.")
+            }
+        }
 }
 
 /** Runs only the newest job for a key, so dragging a slider can't pile up work. */
@@ -89,11 +101,22 @@ class Latest {
     @Volatile private var pending: (() -> Unit)? = null
 
     fun post(job: () -> Unit) {
-        val idle = synchronized(this) { val was = pending; pending = job; was == null }
-        if (idle) Work.io {
-            val next = synchronized(this) { val n = pending; pending = null; n }
-            next?.invoke()
-        }
+        val idle =
+            synchronized(this) {
+                val was = pending
+                pending = job
+                was == null
+            }
+        if (idle)
+            Work.io {
+                val next =
+                    synchronized(this) {
+                        val n = pending
+                        pending = null
+                        n
+                    }
+                next?.invoke()
+            }
     }
 }
 
@@ -102,8 +125,13 @@ object Bus {
     private val watchers = CopyOnWriteArrayList<() -> Unit>()
     var speaker: ((String) -> Unit)? = null
 
-    fun watch(w: () -> Unit) { watchers.add(w) }
-    fun unwatch(w: () -> Unit) { watchers.remove(w) }
+    fun watch(w: () -> Unit) {
+        watchers.add(w)
+    }
+
+    fun unwatch(w: () -> Unit) {
+        watchers.remove(w)
+    }
 
     fun changed() = Work.ui {
         watchers.forEach { it() }
@@ -120,7 +148,9 @@ object Bus {
         else android.widget.Toast.makeText(app, text, android.widget.Toast.LENGTH_LONG).show()
     }
 
-    fun report(r: Res) { if (r.msg != null) say(r.msg) }
+    fun report(r: Res) {
+        if (r.msg != null) say(r.msg)
+    }
 }
 
 /** Saved options of one tool. Modes copy these as plain strings. */
@@ -128,11 +158,16 @@ class Cfg(name: String) {
     val prefs: SharedPreferences = app.getSharedPreferences("tool_$name", Context.MODE_PRIVATE)
 
     fun str(key: String, def: String): String = prefs.getString(key, null) ?: def
+
     fun int(key: String, def: Int): Int = prefs.getString(key, null)?.toIntOrNull() ?: def
-    fun flag(key: String, def: Boolean): Boolean = prefs.getString(key, null)?.toBooleanStrictOrNull() ?: def
+
+    fun flag(key: String, def: Boolean): Boolean =
+        prefs.getString(key, null)?.toBooleanStrictOrNull() ?: def
+
     fun set(key: String, value: Any) = prefs.edit().putString(key, value.toString()).apply()
 
     fun snapshot(): Map<String, String> = prefs.all.mapValues { it.value.toString() }
+
     fun load(map: Map<String, String>) {
         val e = prefs.edit()
         map.forEach { (k, v) -> e.putString(k, v) }
@@ -142,7 +177,8 @@ class Cfg(name: String) {
 
 val home: SharedPreferences by lazy { app.getSharedPreferences("home", Context.MODE_PRIVATE) }
 
-val isSamsung: Boolean get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+val isSamsung: Boolean
+    get() = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
 fun bootCount(): Int = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0)
 

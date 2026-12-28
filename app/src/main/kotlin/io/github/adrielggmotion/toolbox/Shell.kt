@@ -7,29 +7,50 @@ import android.os.Bundle
 import android.os.IBinder
 import android.os.Parcel
 import android.util.Log
-import rikka.shizuku.Shizuku
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import rikka.shizuku.Shizuku
 
 /** What a shell command printed. */
 class Out(val code: Int, val out: String, val err: String) {
-    val ok get() = code == 0
-    val text get() = (out + "\n" + err).trim()
+    val ok
+        get() = code == 0
+
+    val text
+        get() = (out + "\n" + err).trim()
 
     /** Many `cmd` tools report failure in words and still exit with 0. */
     val refused: Boolean
-        get() = !ok || Regex("Exception|^Error|^Failed |Permission Denial|not permitted|Failure|Unknown command|not of game type|Can't find service", RegexOption.MULTILINE)
-            .containsMatchIn(text)
+        get() =
+            !ok ||
+                Regex(
+                        "Exception|^Error|^Failed |Permission Denial|not permitted|Failure|Unknown command|not of game type|Can't find service",
+                        RegexOption.MULTILINE,
+                    )
+                    .containsMatchIn(text)
+
     val reason: String
-        get() = text.lineSequence().map { it.trim() }
-            .firstOrNull { it.isNotEmpty() && !it.startsWith("at ") && !it.startsWith("Exception occurred") }
-            ?.replace(Regex("^[\\w.$]+(Exception|Error): "), "")?.removePrefix("Error: ")?.take(160) ?: "no answer (code $code)"
+        get() =
+            text
+                .lineSequence()
+                .map { it.trim() }
+                .firstOrNull {
+                    it.isNotEmpty() && !it.startsWith("at ") && !it.startsWith("Exception occurred")
+                }
+                ?.replace(Regex("^[\\w.$]+(Exception|Error): "), "")
+                ?.removePrefix("Error: ")
+                ?.take(160) ?: "no answer (code $code)"
 }
 
 /** The app's side of Shizuku: knows if it's there, and runs commands through [ShellService]. */
 object Shell {
-    enum class State { MISSING, STOPPED, DENIED, READY }
+    enum class State {
+        MISSING,
+        STOPPED,
+        DENIED,
+        READY,
+    }
 
     private const val MANAGER = "moe.shizuku.privileged.api"
     private const val ASK = 7
@@ -40,26 +61,38 @@ object Shell {
 
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(app.packageName, ShellService::class.java.name))
-            .daemon(false).processNameSuffix("shell").version(BuildInfo.CODE)
+            .daemon(false)
+            .processNameSuffix("shell")
+            .version(BuildInfo.CODE)
     }
 
-    private val conn = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) = lock.withLock {
-            service = binder?.takeIf { it.pingBinder() }
-            arrived.signalAll()
-        }
+    private val conn =
+        object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) =
+                lock.withLock {
+                    service = binder?.takeIf { it.pingBinder() }
+                    arrived.signalAll()
+                }
 
-        override fun onServiceDisconnected(name: ComponentName?) {
-            lock.withLock { service = null; arrived.signalAll() }
-            // The screen effects lived in that process, so put them back if it only restarted.
-            Work.io { Held.resume() }
+            override fun onServiceDisconnected(name: ComponentName?) {
+                lock.withLock {
+                    service = null
+                    arrived.signalAll()
+                }
+                // The screen effects lived in that process, so put them back if it only restarted.
+                Work.io { Held.resume() }
+            }
         }
-    }
 
     fun init() {
         Shizuku.addBinderReceivedListenerSticky {
             Bus.changed()
-            if (state == State.READY) Work.io { Countdown.afterCrash(); Held.resume(); Rescue.sync() }
+            if (state == State.READY)
+                Work.io {
+                    Countdown.afterCrash()
+                    Held.resume()
+                    Rescue.sync()
+                }
         }
         Shizuku.addBinderDeadListener {
             lock.withLock { service = null }
@@ -73,33 +106,42 @@ object Shell {
     }
 
     val state: State
-        get() = try {
-            when {
-                Shizuku.pingBinder() ->
-                    if (Shizuku.isPreV11()) State.STOPPED
-                    else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) State.READY
-                    else State.DENIED
-                installed() -> State.STOPPED
-                else -> State.MISSING
+        get() =
+            try {
+                when {
+                    Shizuku.pingBinder() ->
+                        if (Shizuku.isPreV11()) State.STOPPED
+                        else if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED)
+                            State.READY
+                        else State.DENIED
+                    installed() -> State.STOPPED
+                    else -> State.MISSING
+                }
+            } catch (e: Exception) {
+                State.STOPPED
             }
-        } catch (e: Exception) {
-            State.STOPPED
-        }
 
     /** True while the helper process is up. */
-    val bound get() = service != null
-    val ready get() = state == State.READY
+    val bound
+        get() = service != null
 
-    private fun installed() = try {
-        app.packageManager.getPackageInfo(MANAGER, 0); true
-    } catch (e: PackageManager.NameNotFoundException) {
-        false
-    }
+    val ready
+        get() = state == State.READY
+
+    private fun installed() =
+        try {
+            app.packageManager.getPackageInfo(MANAGER, 0)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        }
 
     fun askPermission() {
         try {
             if (Shizuku.shouldShowRequestPermissionRationale()) {
-                Bus.say("Shizuku remembers a no. Open Shizuku, then Authorized apps, and turn Android Toolbox on.")
+                Bus.say(
+                    "Shizuku remembers a no. Open Shizuku, then Authorized apps, and turn Android Toolbox on."
+                )
                 openManager()
             } else Shizuku.requestPermission(ASK)
         } catch (e: Exception) {
@@ -137,6 +179,7 @@ object Shell {
     /** The helper goes away after a minute without work, unless a screen effect lives in it. */
     private val busy = java.util.concurrent.atomic.AtomicInteger()
     private val idle = Runnable { rest() }
+
     private fun rest() {
         if (busy.get() > 0) Work.main.postDelayed(idle, 60_000)
         else if (!FrontApp.active && Held.all().none { it in ScreenLook.ids }) close()
@@ -144,7 +187,12 @@ object Shell {
 
     private inline fun <T> call(code: Int, fill: (Parcel) -> Unit, read: (Parcel) -> T): T? {
         busy.incrementAndGet()
-        val b = binder() ?: run { busy.decrementAndGet(); return null }
+        val b =
+            binder()
+                ?: run {
+                    busy.decrementAndGet()
+                    return null
+                }
         Work.main.removeCallbacks(idle)
         Work.main.postDelayed(idle, 60_000)
         val data = Parcel.obtain()
@@ -164,40 +212,83 @@ object Shell {
         }
     }
 
-    /** Only the test build sets this: it answers in the phone's place, with lists from other phones. */
+    /**
+     * Only the test build sets this: it answers in the phone's place, with lists from other phones.
+     */
     var stand: ((String) -> String?)? = null
 
     fun run(cmd: String, timeoutMs: Int = 20_000): Out {
-        stand?.invoke(cmd)?.let { return Out(0, it, "") }
-        val out = call(ShellService.EXEC, { it.writeString(cmd); it.writeInt(timeoutMs) }) {
-            Out(it.readInt(), String(it.createByteArray()!!), String(it.createByteArray()!!))
+        stand?.invoke(cmd)?.let {
+            return Out(0, it, "")
         }
+        val out =
+            call(
+                ShellService.EXEC,
+                {
+                    it.writeString(cmd)
+                    it.writeInt(timeoutMs)
+                },
+            ) {
+                Out(it.readInt(), String(it.createByteArray()!!), String(it.createByteArray()!!))
+            }
         return out ?: Out(-1, "", if (ready) "Shizuku didn't answer" else needText())
     }
 
-    /** Sends the wanted screen effects. The answer says what worked and how, null means no answer. */
-    fun screen(state: Bundle): Bundle? = call(ShellService.SCREEN, { it.writeBundle(state) }) { it.readBundle(null) }
+    /**
+     * Sends the wanted screen effects. The answer says what worked and how, null means no answer.
+     */
+    fun screen(state: Bundle): Bundle? =
+        call(ShellService.SCREEN, { it.writeBundle(state) }) { it.readBundle(null) }
 
     /** Tries every way to change the screen, one after the other. Takes about ten seconds. */
-    fun checkScreen(root: Boolean): String? = call(ShellService.CHECK, { it.writeInt(if (root) 1 else 0) }) { it.readString() }
+    fun checkScreen(root: Boolean): String? =
+        call(ShellService.CHECK, { it.writeInt(if (root) 1 else 0) }) { it.readString() }
 
-    fun wifi(): List<SavedWifi>? = call(ShellService.WIFI, {}) { r -> r.createStringArrayList()?.chunked(4)?.map { SavedWifi(it[0], it[1], it[2], it[3] == "true") } }
+    fun wifi(): List<SavedWifi>? =
+        call(ShellService.WIFI, {}) { r ->
+            r.createStringArrayList()?.chunked(4)?.map {
+                SavedWifi(it[0], it[1], it[2], it[3] == "true")
+            }
+        }
 
     /** [to] hears the name of every app that comes to the front. Null stops it. */
-    fun watchFront(to: IBinder?): Boolean = call(ShellService.WATCH, { it.writeStrongBinder(to) }) { it.readInt() == 1 } ?: false
+    fun watchFront(to: IBinder?): Boolean =
+        call(ShellService.WATCH, { it.writeStrongBinder(to) }) { it.readInt() == 1 } ?: false
 
     /** Leaves one surface of this app out of screenshots and recordings. */
-    fun ghost(s: android.view.SurfaceControl): Boolean = call(ShellService.GHOST, { s.writeToParcel(it, 0) }) { it.readInt() == 1 } ?: false
+    fun ghost(s: android.view.SurfaceControl): Boolean =
+        call(ShellService.GHOST, { s.writeToParcel(it, 0) }) { it.readInt() == 1 } ?: false
 
-    /** Watches for fingerprint questions, and knows about the lock screen. How many questions it saw, and what the screen said. */
-    fun finger(watch: Boolean, locked: Boolean): Pair<Int, String>? = call(ShellService.FINGER, { it.writeInt(if (watch) 1 else 0); it.writeInt(if (locked) 1 else 0) }) { it.readInt() to it.readString().orEmpty() }
+    /**
+     * Watches for fingerprint questions, and knows about the lock screen. How many questions it
+     * saw, and what the screen said.
+     */
+    fun finger(watch: Boolean, locked: Boolean): Pair<Int, String>? =
+        call(
+            ShellService.FINGER,
+            {
+                it.writeInt(if (watch) 1 else 0)
+                it.writeInt(if (locked) 1 else 0)
+            },
+        ) {
+            it.readInt() to it.readString().orEmpty()
+        }
 
     /** 0 when Shizuku was started with root, 2000 when it came from adb. */
-    val uid: Int get() = try { Shizuku.getUid() } catch (_: Exception) { -1 }
+    val uid: Int
+        get() =
+            try {
+                Shizuku.getUid()
+            } catch (_: Exception) {
+                -1
+            }
 
     /** Ends the helper process. The system then drops every screen effect by itself. */
     fun close() {
-        lock.withLock { if (service == null) return; service = null }
+        lock.withLock {
+            if (service == null) return
+            service = null
+        }
         Work.ui {
             try {
                 Shizuku.unbindUserService(args, conn, true)
@@ -207,10 +298,11 @@ object Shell {
         }
     }
 
-    fun needText() = when (state) {
-        State.MISSING -> "This needs Shizuku, and it isn't installed."
-        State.STOPPED -> "This needs Shizuku. It's installed but not running."
-        State.DENIED -> "Shizuku is running, but Android Toolbox isn't allowed to use it yet."
-        State.READY -> "Shizuku didn't answer. Try again."
-    }
+    fun needText() =
+        when (state) {
+            State.MISSING -> "This needs Shizuku, and it isn't installed."
+            State.STOPPED -> "This needs Shizuku. It's installed but not running."
+            State.DENIED -> "Shizuku is running, but Android Toolbox isn't allowed to use it yet."
+            State.READY -> "Shizuku didn't answer. Try again."
+        }
 }

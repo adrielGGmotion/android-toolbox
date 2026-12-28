@@ -43,28 +43,41 @@ const val FILL = ViewGroup.LayoutParams.MATCH_PARENT
 const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
 fun dp(v: Number): Int = (v.toFloat() * app.resources.displayMetrics.density).roundToInt()
+
 fun dpf(v: Number): Float = v.toFloat() * app.resources.displayMetrics.density
 
 /** Gabarito, by Naipe Foundry. One variable file covers every weight. */
 object Fonts {
     private val cache = HashMap<Int, Typeface>()
 
-    fun of(weight: Int): Typeface = cache.getOrPut(weight) {
-        Typeface.Builder(app.assets, "fonts/gabarito.ttf")
-            .setFontVariationSettings("'wght' $weight").setWeight(weight).build() ?: Typeface.DEFAULT_BOLD
-    }
+    fun of(weight: Int): Typeface =
+        cache.getOrPut(weight) {
+            Typeface.Builder(app.assets, "fonts/gabarito.ttf")
+                .setFontVariationSettings("'wght' $weight")
+                .setWeight(weight)
+                .build() ?: Typeface.DEFAULT_BOLD
+        }
 }
 
 /** The wallpaper colors that Android made, sorted by the job they do here. */
 class Colors(c: Context) {
-    val dark = c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val dark =
+        c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+            Configuration.UI_MODE_NIGHT_YES
     private val black = dark && home.getBoolean("black", false)
     private val get = { id: Int -> c.getColor(id) }
+
     private fun pick(light: Int, night: Int) = get(if (dark) night else light)
 
-    val bg = if (black) Color.BLACK else pick(android.R.color.system_neutral1_10, android.R.color.system_neutral1_900)
-    val card = if (dark) mix(bg, get(android.R.color.system_neutral1_800), if (black) .62f else .7f) else get(android.R.color.system_neutral1_50)
-    val cardHigh = if (dark) mix(bg, get(android.R.color.system_neutral1_700), .75f) else get(android.R.color.system_neutral1_100)
+    val bg =
+        if (black) Color.BLACK
+        else pick(android.R.color.system_neutral1_10, android.R.color.system_neutral1_900)
+    val card =
+        if (dark) mix(bg, get(android.R.color.system_neutral1_800), if (black) .62f else .7f)
+        else get(android.R.color.system_neutral1_50)
+    val cardHigh =
+        if (dark) mix(bg, get(android.R.color.system_neutral1_700), .75f)
+        else get(android.R.color.system_neutral1_100)
     val ink = pick(android.R.color.system_neutral1_900, android.R.color.system_neutral1_50)
     val soft = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_200)
     val line = pick(android.R.color.system_neutral2_200, android.R.color.system_neutral2_700)
@@ -81,18 +94,23 @@ class Colors(c: Context) {
     val onWarnBox = if (dark) Color.rgb(255, 218, 214) else Color.rgb(65, 0, 2)
 
     companion object {
-        fun mix(a: Int, b: Int, t: Float) = Color.rgb(
-            (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
-            (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
-            (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt()
-        )
+        fun mix(a: Int, b: Int, t: Float) =
+            Color.rgb(
+                (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
+                (Color.green(a) + (Color.green(b) - Color.green(a)) * t).toInt(),
+                (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t).toInt(),
+            )
     }
 }
 
-fun fade(color: Int, alpha: Float) = Color.argb((alpha * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+fun fade(color: Int, alpha: Float) =
+    Color.argb((alpha * 255).toInt(), Color.red(color), Color.green(color), Color.blue(color))
 
 fun round(color: Int, radius: Number): GradientDrawable =
-    GradientDrawable().apply { setColor(color); cornerRadius = dpf(radius) }
+    GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dpf(radius)
+    }
 
 fun pressable(base: Drawable?, ink: Int, radius: Number): Drawable =
     RippleDrawable(ColorStateList.valueOf(fade(ink, .14f)), base, round(Color.WHITE, radius))
@@ -107,12 +125,15 @@ fun motionAllowed() = ValueAnimator.areAnimatorsEnabled()
 abstract class Screen : Activity() {
     lateinit var c: Colors
         private set
+
     lateinit var root: FrameLayout
         private set
+
     private val changed = { onChanged() }
     private var snack: TextView? = null
     var insetTop = 0
         private set
+
     var insetBottom = 0
         private set
 
@@ -132,25 +153,41 @@ abstract class Screen : Activity() {
             i
         }
         setContentView(root)
-        val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val bars =
+            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         window.insetsController?.setSystemBarsAppearance(if (c.dark) 0 else bars, bars)
     }
 
     open fun onInsets() {}
 
     /** Keeps the clock and the navigation buttons readable while a page scrolls under them. */
-    open val scrims get() = true
+    open val scrims
+        get() = true
+
     /** Not needed where a bar already stands behind the navigation buttons. */
-    open val footScrim get() = true
+    open val footScrim
+        get() = true
 
     private inner class Scrims : FrameLayout(this@Screen) {
-        private val top = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(c.bg, fade(c.bg, .9f), fade(c.bg, 0f)))
-        private val bottom = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(c.bg, fade(c.bg, .9f), fade(c.bg, 0f)))
+        private val top =
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(c.bg, fade(c.bg, .9f), fade(c.bg, 0f)),
+            )
+        private val bottom =
+            android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(c.bg, fade(c.bg, .9f), fade(c.bg, 0f)),
+            )
+
         override fun dispatchDraw(g: Canvas) {
             super.dispatchDraw(g)
-            top.setBounds(0, 0, width, insetTop + dp(10)); top.draw(g)
+            top.setBounds(0, 0, width, insetTop + dp(10))
+            top.draw(g)
             if (!footScrim) return
-            bottom.setBounds(0, height - insetBottom - dp(14), width, height); bottom.draw(g)
+            bottom.setBounds(0, height - insetBottom - dp(14), width, height)
+            bottom.draw(g)
         }
     }
 
@@ -164,7 +201,8 @@ abstract class Screen : Activity() {
         onChanged()
     }
 
-    override fun dispatchKeyEvent(e: android.view.KeyEvent) = Rescue.key(e) || super.dispatchKeyEvent(e)
+    override fun dispatchKeyEvent(e: android.view.KeyEvent) =
+        Rescue.key(e) || super.dispatchKeyEvent(e)
 
     override fun onPause() {
         Bus.unwatch(changed)
@@ -174,55 +212,90 @@ abstract class Screen : Activity() {
 
     fun say(text: String) {
         snack?.let { root.removeView(it) }
-        val v = text(text, 15, 500, c.bg).apply {
-            background = round(c.ink, 22)
-            setPadding(dp(20), dp(14), dp(20), dp(14))
-            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            elevation = dpf(6)
-        }
-        root.addView(v, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            setMargins(dp(20), 0, dp(20), insetBottom + dp(96))
-        })
+        val v =
+            text(text, 15, 500, c.bg).apply {
+                background = round(c.ink, 22)
+                setPadding(dp(20), dp(14), dp(20), dp(14))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                elevation = dpf(6)
+            }
+        root.addView(
+            v,
+            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                .apply {
+                    setMargins(dp(20), 0, dp(20), insetBottom + dp(96))
+                },
+        )
         snack = v
         v.translationY = dpf(30)
         v.alpha = 0f
         v.animate().translationY(0f).alpha(1f).setDuration(220).setInterpolator(ease).start()
-        v.postDelayed({ v.animate().alpha(0f).setDuration(180).withEndAction { root.removeView(v) }.start() }, 2500L + text.length * 45L)
+        v.postDelayed(
+            { v.animate().alpha(0f).setDuration(180).withEndAction { root.removeView(v) }.start() },
+            2500L + text.length * 45L,
+        )
     }
 
     // Small builders. They keep every screen on the same few text sizes and shapes.
 
-    fun text(s: CharSequence, size: Number, weight: Int = 400, color: Int = c.ink): TextView = TextView(this).apply {
-        text = s
-        textSize = size.toFloat()
-        typeface = Fonts.of(weight)
-        setTextColor(color)
-        setLineSpacing(0f, 1.08f)
-    }
+    fun text(s: CharSequence, size: Number, weight: Int = 400, color: Int = c.ink): TextView =
+        TextView(this).apply {
+            text = s
+            textSize = size.toFloat()
+            typeface = Fonts.of(weight)
+            setTextColor(color)
+            setLineSpacing(0f, 1.08f)
+        }
 
-    fun icon(res: Int, color: Int, size: Number = 24): ImageView = ImageView(this).apply {
-        setImageResource(res)
-        imageTintList = ColorStateList.valueOf(color)
-        layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
-    }
+    fun icon(res: Int, color: Int, size: Number = 24): ImageView =
+        ImageView(this).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(color)
+            layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+        }
 
     /** Mode cards grow with the text size of the phone. */
     fun modeHeight() = dp(92 + 42 * (resources.configuration.fontScale - 1).coerceAtLeast(0f))
 
-    fun column(block: LinearLayout.() -> Unit = {}) = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; block() }
-    fun row(block: LinearLayout.() -> Unit = {}) =
-        LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; block() }
-
-    enum class Style { MAIN, TONE, PLAIN, WARN }
-
-    fun button(label: String, icon: Int? = null, style: Style = Style.TONE, click: (View) -> Unit): TextView {
-        val (box, fg) = when (style) {
-            Style.MAIN -> c.main to c.onMain
-            Style.TONE -> c.second to c.onSecond
-            Style.PLAIN -> Color.TRANSPARENT to c.main
-            Style.WARN -> c.warnBox to c.onWarnBox
+    fun column(block: LinearLayout.() -> Unit = {}) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            block()
         }
-        val art = icon?.let { getDrawable(it)!!.mutate().apply { setTint(fg); setBounds(0, 0, dp(20), dp(20)) } }
+
+    fun row(block: LinearLayout.() -> Unit = {}) =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            block()
+        }
+
+    enum class Style {
+        MAIN,
+        TONE,
+        PLAIN,
+        WARN,
+    }
+
+    fun button(
+        label: String,
+        icon: Int? = null,
+        style: Style = Style.TONE,
+        click: (View) -> Unit,
+    ): TextView {
+        val (box, fg) =
+            when (style) {
+                Style.MAIN -> c.main to c.onMain
+                Style.TONE -> c.second to c.onSecond
+                Style.PLAIN -> Color.TRANSPARENT to c.main
+                Style.WARN -> c.warnBox to c.onWarnBox
+            }
+        val art = icon?.let {
+            getDrawable(it)!!.mutate().apply {
+                setTint(fg)
+                setBounds(0, 0, dp(20), dp(20))
+            }
+        }
         return IconText(this, art).apply {
             text = label
             textSize = 16f
@@ -239,37 +312,52 @@ abstract class Screen : Activity() {
         }
     }
 
-    fun iconButton(res: Int, label: String, box: Int = c.card, fg: Int = c.ink, click: (View) -> Unit) = ImageView(this).apply {
-        setImageResource(res)
-        imageTintList = ColorStateList.valueOf(fg)
-        scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(dp(12), dp(12), dp(12), dp(12))
-        background = pressable(round(box, 24), fg, 24)
-        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        contentDescription = label
-        tooltipText = label
-        role("android.widget.Button")
-        setOnClickListener(click)
-    }
+    fun iconButton(
+        res: Int,
+        label: String,
+        box: Int = c.card,
+        fg: Int = c.ink,
+        click: (View) -> Unit,
+    ) =
+        ImageView(this).apply {
+            setImageResource(res)
+            imageTintList = ColorStateList.valueOf(fg)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = pressable(round(box, 24), fg, 24)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            contentDescription = label
+            tooltipText = label
+            role("android.widget.Button")
+            setOnClickListener(click)
+        }
 
     @SuppressLint("SetTextI18n")
-    fun field(hint: String, value: String = "", number: Boolean = false, done: (String) -> Unit) = EditText(this).apply {
-        this.hint = hint
-        setText(value)
-        textSize = 16f
-        typeface = Fonts.of(500)
-        setTextColor(c.ink)
-        setHintTextColor(fade(c.soft, .75f))
-        background = round(c.cardHigh, 18)
-        setPadding(dp(18), dp(14), dp(18), dp(14))
-        minHeight = dp(52)
-        maxLines = 4
-        inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-        else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-        typeface = Fonts.of(500)
-        imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-        setOnEditorActionListener { _, _, _ -> done(text.toString()); false }
-    }
+    fun field(hint: String, value: String = "", number: Boolean = false, done: (String) -> Unit) =
+        EditText(this).apply {
+            this.hint = hint
+            setText(value)
+            textSize = 16f
+            typeface = Fonts.of(500)
+            setTextColor(c.ink)
+            setHintTextColor(fade(c.soft, .75f))
+            background = round(c.cardHigh, 18)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            minHeight = dp(52)
+            maxLines = 4
+            inputType =
+                if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
+                else
+                    InputType.TYPE_CLASS_TEXT or
+                        InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
+                        InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            typeface = Fonts.of(500)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, _, _ ->
+                done(text.toString())
+                false
+            }
+        }
 
     /** Android swaps the font when the kind of a box changes, so it's put back. */
     fun EditText.manyLines(lines: Int, type: Int = inputType) {
@@ -283,17 +371,27 @@ abstract class Screen : Activity() {
     fun sheet(fill: LinearLayout.(close: () -> Unit) -> Unit): Dialog {
         val d = Dialog(this, R.style.Sheet)
         val body = column {
-            background = GradientDrawable().apply {
-                setColor(c.bg)
-                val r = dpf(32)
-                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            }
+            background =
+                GradientDrawable().apply {
+                    setColor(c.bg)
+                    val r = dpf(32)
+                    cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+                }
             setPadding(dp(24), dp(12), dp(24), dp(20) + insetBottom)
-            addView(View(this@Screen).apply { background = round(c.line, 2) }, LinearLayout.LayoutParams(dp(36), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
-            })
+            addView(
+                View(this@Screen).apply { background = round(c.line, 2) },
+                LinearLayout.LayoutParams(dp(36), dp(4)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(16)
+                },
+            )
         }
-        val scroll = ScrollView(this).apply { addView(body); isFillViewport = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val scroll =
+            ScrollView(this).apply {
+                addView(body)
+                isFillViewport = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+            }
         d.setContentView(scroll)
         body.fill { d.dismiss() }
         d.window?.apply {
@@ -302,65 +400,111 @@ abstract class Screen : Activity() {
             setDecorFitsSystemWindows(false)
             // Down to the edge of the glass, behind the navigation buttons.
             attributes = attributes.apply { fitInsetsTypes = WindowInsets.Type.statusBars() }
-            if (!c.dark) insetsController?.setSystemBarsAppearance(WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS, WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS)
+            if (!c.dark)
+                insetsController?.setSystemBarsAppearance(
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                )
         }
         d.setOnKeyListener { _, _, e -> Rescue.key(e) }
         if (!isFinishing) d.show()
         return d
     }
 
-    fun confirm(title: String, body: String, yes: String, danger: Boolean = false, go: () -> Unit) = sheet { close ->
-        addView(text(title, 24, 700))
-        addView(text(body, 16, 400, c.soft), LinearLayout.LayoutParams(FILL, WRAP).apply { topMargin = dp(8); bottomMargin = dp(20) })
-        addView(row {
-            addView(button("Cancel", style = Style.TONE) { close() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            addView(button(yes, style = if (danger) Style.WARN else Style.MAIN) { close(); go() },
-                LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(10) })
-        })
-    }
+    fun confirm(title: String, body: String, yes: String, danger: Boolean = false, go: () -> Unit) =
+        sheet { close ->
+            addView(text(title, 24, 700))
+            addView(
+                text(body, 16, 400, c.soft),
+                LinearLayout.LayoutParams(FILL, WRAP).apply {
+                    topMargin = dp(8)
+                    bottomMargin = dp(20)
+                },
+            )
+            addView(
+                row {
+                    addView(
+                        button("Cancel", style = Style.TONE) { close() },
+                        LinearLayout.LayoutParams(0, WRAP, 1f),
+                    )
+                    addView(
+                        button(yes, style = if (danger) Style.WARN else Style.MAIN) {
+                            close()
+                            go()
+                        },
+                        LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(10) },
+                    )
+                }
+            )
+        }
 
-    fun open(i: Intent, fail: String = "This phone doesn't have that screen.") = try {
-        startActivity(i)
-    } catch (e: Exception) {
-        say(fail)
-    }
+    fun open(i: Intent, fail: String = "This phone doesn't have that screen.") =
+        try {
+            startActivity(i)
+        } catch (e: Exception) {
+            say(fail)
+        }
 
-    fun openOverlayAccess() = open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+    fun openOverlayAccess() =
+        open(
+            Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName"),
+            )
+        )
 }
 
 fun View.role(cls: String, checked: Boolean? = null) {
-    accessibilityDelegate = object : View.AccessibilityDelegate() {
-        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(host, info)
-            info.className = cls
-            if (checked != null) { info.isCheckable = true; info.isChecked = host.isSelected }
+    accessibilityDelegate =
+        object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(
+                host: View,
+                info: AccessibilityNodeInfo,
+            ) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = cls
+                if (checked != null) {
+                    info.isCheckable = true
+                    info.isChecked = host.isSelected
+                }
+            }
         }
-    }
 }
 
 fun View.tick() = performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-fun View.thunk(on: Boolean) = performHapticFeedback(
-    if (android.os.Build.VERSION.SDK_INT >= 34) (if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF)
-    else HapticFeedbackConstants.CONFIRM
-)
+
+fun View.thunk(on: Boolean) =
+    performHapticFeedback(
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            (if (on) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.TOGGLE_OFF)
+        else HapticFeedbackConstants.CONFIRM
+    )
 
 fun LinearLayout.gap(h: Number) = addView(View(context), LinearLayout.LayoutParams(dp(h), dp(h)))
-fun LinearLayout.wide(v: View, top: Number = 0) { addView(v, LinearLayout.LayoutParams(FILL, WRAP).apply { topMargin = dp(top) }) }
+
+fun LinearLayout.wide(v: View, top: Number = 0) {
+    addView(v, LinearLayout.LayoutParams(FILL, WRAP).apply { topMargin = dp(top) })
+}
 
 /** The Brazilian wall socket: a long hexagon. It holds every tool icon in the app. */
 object Socket {
-    fun path(r: RectF): Path = Path().apply {
-        val nose = minOf(r.height() * .30f, r.width() * .24f)
-        moveTo(r.left, r.centerY())
-        lineTo(r.left + nose, r.top)
-        lineTo(r.right - nose, r.top)
-        lineTo(r.right, r.centerY())
-        lineTo(r.right - nose, r.bottom)
-        lineTo(r.left + nose, r.bottom)
-        close()
-    }
+    fun path(r: RectF): Path =
+        Path().apply {
+            val nose = minOf(r.height() * .30f, r.width() * .24f)
+            moveTo(r.left, r.centerY())
+            lineTo(r.left + nose, r.top)
+            lineTo(r.right - nose, r.top)
+            lineTo(r.right, r.centerY())
+            lineTo(r.right - nose, r.bottom)
+            lineTo(r.left + nose, r.bottom)
+            close()
+        }
 
-    fun paint(color: Int, corner: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color; pathEffect = CornerPathEffect(corner) }
+    fun paint(color: Int, corner: Float) =
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            pathEffect = CornerPathEffect(corner)
+        }
 
     /** Three round holes. With the middle one a little lower, it looks surprised. */
     fun holes(canvas: Canvas, r: RectF, p: Paint, shut: Float = 0f) {
@@ -368,7 +512,13 @@ object Socket {
         val dx = r.width() * .19f
         for (x in floatArrayOf(r.centerX() - dx, r.centerX() + dx)) {
             val y = r.centerY() - r.height() * .05f
-            canvas.drawOval(x - hole, y - hole * (1 - .85f * shut), x + hole, y + hole * (1 - .85f * shut), p)
+            canvas.drawOval(
+                x - hole,
+                y - hole * (1 - .85f * shut),
+                x + hole,
+                y + hole * (1 - .85f * shut),
+                p,
+            )
         }
         canvas.drawCircle(r.centerX(), r.centerY() + r.height() * .10f, hole, p)
     }
@@ -388,13 +538,21 @@ class SocketIcon(c: Context, private val colors: Colors, res: Int) : View(c) {
         if (value == on) return
         on = value
         anim?.cancel()
-        if (!animate || !motionAllowed() || !isAttachedToWindow) { t = if (on) 1f else 0f; invalidate(); return }
-        anim = ValueAnimator.ofFloat(t, if (on) 1f else 0f).apply {
-            duration = 320
-            interpolator = if (on) spring else ease
-            addUpdateListener { t = it.animatedValue as Float; invalidate() }
-            start()
+        if (!animate || !motionAllowed() || !isAttachedToWindow) {
+            t = if (on) 1f else 0f
+            invalidate()
+            return
         }
+        anim =
+            ValueAnimator.ofFloat(t, if (on) 1f else 0f).apply {
+                duration = 320
+                interpolator = if (on) spring else ease
+                addUpdateListener {
+                    t = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -405,9 +563,17 @@ class SocketIcon(c: Context, private val colors: Colors, res: Int) : View(c) {
         val s = 1f + .08f * (t - k)
         canvas.save()
         canvas.scale(s, s, w / 2, h / 2)
-        canvas.drawPath(Socket.path(box), Socket.paint(Colors.mix(offBox, colors.main, k), h * .16f))
+        canvas.drawPath(
+            Socket.path(box),
+            Socket.paint(Colors.mix(offBox, colors.main, k), h * .16f),
+        )
         val g = (h * .5f).toInt()
-        glyph.setBounds(((w - g) / 2).toInt(), ((h - g) / 2).toInt(), ((w + g) / 2).toInt(), ((h + g) / 2).toInt())
+        glyph.setBounds(
+            ((w - g) / 2).toInt(),
+            ((h - g) / 2).toInt(),
+            ((w + g) / 2).toInt(),
+            ((h + g) / 2).toInt(),
+        )
         glyph.setTint(Colors.mix(colors.soft, colors.onMain, k))
         glyph.draw(canvas)
         canvas.restore()
@@ -416,7 +582,9 @@ class SocketIcon(c: Context, private val colors: Colors, res: Int) : View(c) {
 
 /** Centered words with an icon right beside them, however wide the button is. */
 class IconText(c: Context, private val art: Drawable?) : TextView(c) {
-    fun tint(color: Int) { art?.setTint(color) }
+    fun tint(color: Int) {
+        art?.setTint(color)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val words = layout
@@ -436,7 +604,12 @@ class IconText(c: Context, private val art: Drawable?) : TextView(c) {
     }
 }
 
-class SwitchView(c: Context, private val colors: Colors, label: String, private val flip: (Boolean) -> Unit) : View(c) {
+class SwitchView(
+    c: Context,
+    private val colors: Colors,
+    label: String,
+    private val flip: (Boolean) -> Unit,
+) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var t = 0f
     private var anim: ValueAnimator? = null
@@ -445,7 +618,12 @@ class SwitchView(c: Context, private val colors: Colors, label: String, private 
         contentDescription = label
         role("android.widget.Switch", true)
         isFocusable = true
-        setOnClickListener { val to = !isSelected; set(to); thunk(to); flip(to) }
+        setOnClickListener {
+            val to = !isSelected
+            set(to)
+            thunk(to)
+            flip(to)
+        }
     }
 
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(56), dp(48))
@@ -455,13 +633,21 @@ class SwitchView(c: Context, private val colors: Colors, label: String, private 
         isSelected = on
         anim?.cancel()
         val to = if (on) 1f else 0f
-        if (!isAttachedToWindow || !motionAllowed()) { t = to; invalidate(); return }
-        anim = ValueAnimator.ofFloat(t, to).apply {
-            duration = 260
-            interpolator = spring
-            addUpdateListener { t = it.animatedValue as Float; invalidate() }
-            start()
+        if (!isAttachedToWindow || !motionAllowed()) {
+            t = to
+            invalidate()
+            return
         }
+        anim =
+            ValueAnimator.ofFloat(t, to).apply {
+                duration = 260
+                interpolator = spring
+                addUpdateListener {
+                    t = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -474,7 +660,15 @@ class SwitchView(c: Context, private val colors: Colors, label: String, private 
             p.style = Paint.Style.STROKE
             p.strokeWidth = dpf(2)
             p.color = fade(colors.soft, .6f * (1 - k))
-            canvas.drawRoundRect(dpf(1), top + dpf(1), width - dpf(1), top + h - dpf(1), h / 2, h / 2, p)
+            canvas.drawRoundRect(
+                dpf(1),
+                top + dpf(1),
+                width - dpf(1),
+                top + h - dpf(1),
+                h / 2,
+                h / 2,
+                p,
+            )
             p.style = Paint.Style.FILL
         }
         p.color = Colors.mix(colors.soft, colors.onMain, k)
@@ -486,9 +680,15 @@ class SwitchView(c: Context, private val colors: Colors, label: String, private 
 /** A thick slider with a bar for a handle, as Material does it now. */
 @SuppressLint("ViewConstructor")
 class SliderView(
-    c: Context, private val colors: Colors, private val label: String,
-    private val min: Int, private val max: Int, private val step: Int, start: Int,
-    private val format: (Int) -> String, private val moved: (Int, done: Boolean) -> Unit,
+    c: Context,
+    private val colors: Colors,
+    private val label: String,
+    private val min: Int,
+    private val max: Int,
+    private val step: Int,
+    start: Int,
+    private val format: (Int) -> String,
+    private val moved: (Int, done: Boolean) -> Unit,
 ) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var downX = 0f
@@ -498,44 +698,82 @@ class SliderView(
 
     /** The value that changes nothing. The color grows from there to both sides. */
     var mid: Int? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            field = v
+            invalidate()
+        }
 
     /** Colors along the way, for sliders that choose one. */
     var track: ((Float) -> Int)? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            field = v
+            invalidate()
+        }
 
     private fun press(on: Boolean) {
         pressing?.cancel()
-        if (!motionAllowed()) { press = if (on) 1f else 0f; invalidate(); return }
-        pressing = ValueAnimator.ofFloat(press, if (on) 1f else 0f).apply { duration = 160; addUpdateListener { press = it.animatedValue as Float; invalidate() }; start() }
+        if (!motionAllowed()) {
+            press = if (on) 1f else 0f
+            invalidate()
+            return
+        }
+        pressing =
+            ValueAnimator.ofFloat(press, if (on) 1f else 0f).apply {
+                duration = 160
+                addUpdateListener {
+                    press = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
     }
 
     var value = start.coerceIn(min, max)
         private set
+
     var shown: (Int) -> Unit = {}
 
     init {
         isFocusable = true
         setPadding(dp(4), 0, dp(4), 0)
-        accessibilityDelegate = object : AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = "android.widget.SeekBar"
-                info.contentDescription = label
-                info.stateDescription = format(value)
-                info.rangeInfo = AccessibilityNodeInfo.RangeInfo(
-                    AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT, min.toFloat(), max.toFloat(), value.toFloat()
-                )
-                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
-                info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
-            }
+        accessibilityDelegate =
+            object : AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(
+                    host: View,
+                    info: AccessibilityNodeInfo,
+                ) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.SeekBar"
+                    info.contentDescription = label
+                    info.stateDescription = format(value)
+                    info.rangeInfo =
+                        AccessibilityNodeInfo.RangeInfo(
+                            AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_INT,
+                            min.toFloat(),
+                            max.toFloat(),
+                            value.toFloat(),
+                        )
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+                    info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+                }
 
-            override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean = when (action) {
-                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> { nudge(1); true }
-                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> { nudge(-1); true }
-                else -> super.performAccessibilityAction(host, action, args)
+                override fun performAccessibilityAction(
+                    host: View,
+                    action: Int,
+                    args: Bundle?,
+                ): Boolean =
+                    when (action) {
+                        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> {
+                            nudge(1)
+                            true
+                        }
+                        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {
+                            nudge(-1)
+                            true
+                        }
+                        else -> super.performAccessibilityAction(host, action, args)
+                    }
             }
-        }
     }
 
     private fun nudge(dir: Int) {
@@ -544,11 +782,18 @@ class SliderView(
         moved(value, true)
     }
 
-    override fun onKeyDown(code: Int, e: android.view.KeyEvent): Boolean = when (code) {
-        android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { nudge(1); true }
-        android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { nudge(-1); true }
-        else -> super.onKeyDown(code, e)
-    }
+    override fun onKeyDown(code: Int, e: android.view.KeyEvent): Boolean =
+        when (code) {
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                nudge(1)
+                true
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
+                nudge(-1)
+                true
+            }
+            else -> super.onKeyDown(code, e)
+        }
 
     fun set(v: Int) {
         value = v.coerceIn(min, max)
@@ -572,7 +817,16 @@ class SliderView(
         val m = mid
         val paint = track
         if (paint != null) {
-            p.shader = android.graphics.LinearGradient(l, 0f, r, 0f, IntArray(13) { paint(it / 12f) }, null, android.graphics.Shader.TileMode.CLAMP)
+            p.shader =
+                android.graphics.LinearGradient(
+                    l,
+                    0f,
+                    r,
+                    0f,
+                    IntArray(13) { paint(it / 12f) },
+                    null,
+                    android.graphics.Shader.TileMode.CLAMP,
+                )
             if (before) canvas.drawPath(bar(l, top, x - gap, top + h, round, dpf(3)), p)
             if (after) canvas.drawPath(bar(x + gap, top, r, top + h, dpf(3), round), p)
             p.shader = null
@@ -582,9 +836,14 @@ class SliderView(
             if (before) canvas.drawPath(bar(l, top, x - gap, top + h, round, dpf(3)), p)
             if (after) canvas.drawPath(bar(x + gap, top, r, top + h, dpf(3), round), p)
             p.color = colors.main
-            if (value > m && x - gap > z) canvas.drawPath(bar(z, top, x - gap, top + h, dpf(3), dpf(3)), p)
-            if (value < m && x + gap < z) canvas.drawPath(bar(x + gap, top, z, top + h, dpf(3), dpf(3)), p)
-            if (value != m) { p.color = fade(colors.onSecond, .45f); canvas.drawCircle(z + if (value > m) -dpf(7) else dpf(7), height / 2f, dpf(2), p) }
+            if (value > m && x - gap > z)
+                canvas.drawPath(bar(z, top, x - gap, top + h, dpf(3), dpf(3)), p)
+            if (value < m && x + gap < z)
+                canvas.drawPath(bar(x + gap, top, z, top + h, dpf(3), dpf(3)), p)
+            if (value != m) {
+                p.color = fade(colors.onSecond, .45f)
+                canvas.drawCircle(z + if (value > m) -dpf(7) else dpf(7), height / 2f, dpf(2), p)
+            }
         } else {
             p.color = colors.main
             if (before) canvas.drawPath(bar(l, top, x - gap, top + h, round, dpf(3)), p)
@@ -596,16 +855,28 @@ class SliderView(
         canvas.drawRoundRect(x - w, dpf(1), x + w, height - dpf(1), w, w, p)
     }
 
-    private fun bar(l: Float, t: Float, r: Float, b: Float, a: Float, z: Float) = Path().apply {
-        val left = minOf(a, (r - l) / 2)
-        val right = minOf(z, (r - l) / 2)
-        addRoundRect(l, t, r, b, floatArrayOf(left, left, right, right, right, right, left, left), Path.Direction.CW)
-    }
+    private fun bar(l: Float, t: Float, r: Float, b: Float, a: Float, z: Float) =
+        Path().apply {
+            val left = minOf(a, (r - l) / 2)
+            val right = minOf(z, (r - l) / 2)
+            addRoundRect(
+                l,
+                t,
+                r,
+                b,
+                floatArrayOf(left, left, right, right, right, right, left, left),
+                Path.Direction.CW,
+            )
+        }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downX = e.x; dragging = false; press(true) }
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x
+                dragging = false
+                press(true)
+            }
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging && abs(e.x - downX) > dp(6)) {
                     dragging = true
@@ -613,8 +884,15 @@ class SliderView(
                 }
                 if (dragging) go(e.x, false)
             }
-            MotionEvent.ACTION_UP -> { press(false); go(e.x, true); performClick() }
-            MotionEvent.ACTION_CANCEL -> { press(false); if (dragging) moved(value, true) }
+            MotionEvent.ACTION_UP -> {
+                press(false)
+                go(e.x, true)
+                performClick()
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                press(false)
+                if (dragging) moved(value, true)
+            }
         }
         return true
     }
@@ -622,7 +900,11 @@ class SliderView(
     private fun go(x: Float, done: Boolean) {
         val f = ((x - paddingLeft) / (width - paddingLeft - paddingRight)).coerceIn(0f, 1f)
         val v = min + ((max - min) * f / step).roundToInt() * step
-        if (v.coerceIn(min, max) != value) { set(v); tick(); if (!done) moved(value, false) }
+        if (v.coerceIn(min, max) != value) {
+            set(v)
+            tick()
+            if (!done) moved(value, false)
+        }
         if (done) moved(value, true)
         invalidate()
     }
@@ -636,7 +918,9 @@ class Flow(c: Context, private val gap: Int = dp(8)) : ViewGroup(c) {
         setMeasuredDimension(w, place(w, false))
     }
 
-    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) { place(r - l, true) }
+    override fun onLayout(ch: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        place(r - l, true)
+    }
 
     private fun place(w: Int, layout: Boolean): Int {
         var x = 0
@@ -645,10 +929,19 @@ class Flow(c: Context, private val gap: Int = dp(8)) : ViewGroup(c) {
         for (i in 0 until childCount) {
             val v = getChildAt(i)
             if (v.visibility == GONE) continue
-            if (!layout) v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            if (x > 0 && x + v.measuredWidth > w) { x = 0; y += line + gap; line = 0 }
+            if (!layout)
+                v.measure(
+                    MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                )
+            if (x > 0 && x + v.measuredWidth > w) {
+                x = 0
+                y += line + gap
+                line = 0
+            }
             if (layout) {
-                val left = if (layoutDirection == LAYOUT_DIRECTION_RTL) w - x - v.measuredWidth else x
+                val left =
+                    if (layoutDirection == LAYOUT_DIRECTION_RTL) w - x - v.measuredWidth else x
                 v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
             }
             x += v.measuredWidth + gap
@@ -659,7 +952,8 @@ class Flow(c: Context, private val gap: Int = dp(8)) : ViewGroup(c) {
 }
 
 /** One choice of a few. The chosen one is rounder and filled. */
-class Chip(c: Context, private val colors: Colors, label: String, click: (Chip) -> Unit) : TextView(c) {
+class Chip(c: Context, private val colors: Colors, label: String, click: (Chip) -> Unit) :
+    TextView(c) {
     private val box = round(colors.cardHigh, 12)
     private var t = 0f
     private var anim: ValueAnimator? = null
@@ -674,7 +968,10 @@ class Chip(c: Context, private val colors: Colors, label: String, click: (Chip) 
         setPadding(dp(12), dp(8), dp(12), dp(8))
         background = pressable(box, colors.ink, 22)
         role("android.widget.RadioButton", true)
-        setOnClickListener { tick(); click(this) }
+        setOnClickListener {
+            tick()
+            click(this)
+        }
         paint()
     }
 
@@ -683,8 +980,21 @@ class Chip(c: Context, private val colors: Colors, label: String, click: (Chip) 
         super.setSelected(selected)
         anim?.cancel()
         val to = if (selected) 1f else 0f
-        if (!isLaidOut || !motionAllowed()) { t = to; paint(); return }
-        anim = ValueAnimator.ofFloat(t, to).apply { duration = 240; interpolator = ease; addUpdateListener { t = it.animatedValue as Float; paint() }; start() }
+        if (!isLaidOut || !motionAllowed()) {
+            t = to
+            paint()
+            return
+        }
+        anim =
+            ValueAnimator.ofFloat(t, to).apply {
+                duration = 240
+                interpolator = ease
+                addUpdateListener {
+                    t = it.animatedValue as Float
+                    paint()
+                }
+                start()
+            }
     }
 
     private fun paint() {
