@@ -121,6 +121,41 @@ object ColorSets {
         }
     }
 
+    /**
+     * A color layer that another app left on. Since Android 17 the phone writes your pick under new names
+     * (system_accent1_200_dark), and the old names only point there. A layer that still fills in the old names covers them.
+     */
+    class Left(val app: String, val parts: List<Pair<Int, String>>)
+
+    /** Runs off the main thread. Layers of the phone itself never count, only those that another app made for all of Android. */
+    fun left(): Left? {
+        if (!Shell.ready) return null
+        val out = ArrayList<Pair<Int, String>>()
+        var stem = ""
+        for ((id, _) in users()) {
+            var target = ""
+            for (s in Shell.run("cmd overlay list --user $id").out.lines()) {
+                if (!s.startsWith("[") && !s.startsWith("---")) { if (s.isNotBlank()) target = s.trim(); continue }
+                val name = s.substringAfter(' ').trim()
+                if (!s.startsWith("[x]") || target != "android" || !other.containsMatchIn(name)) continue
+                stem = name.substringAfter(':').substringBefore('_')
+                out += id to name
+            }
+        }
+        return if (out.isEmpty()) null else Left(if (stem.contains("colorblendr", true)) "ColorBlendr" else stem.substringAfterLast('.'), out)
+    }
+
+    private val other = Regex("^(android|com\\.android\\.shell):[\\w.]*(colorblendr|dynamic_theme)", RegexOption.IGNORE_CASE)
+
+    fun clear(l: Left): Res {
+        var bad = Res.OK
+        for ((id, name) in l.parts) {
+            fun cmd(on: Boolean) = "cmd overlay ${if (on) "enable" else "disable"} --user $id ${q(name)}"
+            Ledger.run("sets", "sets/$id/$name", "${l.app} color layer" + if (id == 0) "" else ", user $id", cmd(false), listOf(cmd(true))).let { if (!it.ok) bad = it }
+        }
+        return bad
+    }
+
     /** What only Android itself knows. Runs off the main thread. */
     class Facts(val lines: List<Pair<String, String>>, val more: String)
 
@@ -133,6 +168,10 @@ object ColorSets {
         flags and 0x20 != 0 -> "work or Island"
         else -> "extra"
     }
+
+    /** A user's name is often a real name, so only the number and the flags are kept. */
+    private fun users() = Regex("UserInfo\\{(\\d+):.*:([0-9a-fA-F]+)\\}").findAll(Shell.run("pm list users").out)
+        .map { it.groupValues[1].toInt() to (it.groupValues[2].toLongOrNull(16)?.toInt() ?: 0) }.toList().ifEmpty { listOf(0 to 0) }
 
     fun facts(a: Context, l: Look): Facts {
         val out = ArrayList<Pair<String, String>>()
@@ -149,9 +188,7 @@ object ColorSets {
             out += "Color layers" to "needs Shizuku"
             return Facts(out, "")
         }
-        // A user's name is often a real name, so only the number and the kind are kept.
-        val users = Regex("UserInfo\\{(\\d+):.*:([0-9a-fA-F]+)\\}").findAll(Shell.run("pm list users").out).map { it.groupValues[1].toInt() to (it.groupValues[2].toLongOrNull(16)?.toInt() ?: 0) }.toList()
-            .ifEmpty { listOf(0 to 0) }
+        val users = users()
         out += "Profiles" to users.joinToString(", ") { (id, f) -> if (id == 0) "main" else "${kind(id, f)} ($id)" }
         for ((id, _) in users) {
             val list = Shell.run("cmd overlay list --user $id").out.lines()
@@ -168,6 +205,11 @@ object ColorSets {
         if (o != null || n != null) {
             val same = (o == null || o == hex(l.old.key)) && (n == null || n == hex(l.new?.key))
             out += "Android says" to if (same) "the same as this app sees" else "old ${o ?: "?"}, new ${n ?: "?"}, not what this app sees"
+        }
+        more.append("Who sets it\n")
+        for (k in listOf("accent1_200", "accent1_200_dark", "primary_dark")) {
+            more.append("  $k\n")
+            Shell.run("cmd overlay lookup --user 0 --verbose android android:color/system_$k").out.lines().filter { "verlaid" in it || "Found" in it || it.startsWith("#") || "rror" in it }.take(12).forEach { more.append("    ${it.trim().take(220)}\n") }
         }
         if (isSamsung) {
             val keys = Regex("^([\\w.]*(?:wallpapertheme|colortheme|color_theme|palette|current_sec_active_theme|monet)[\\w.]*)=(.*)$", RegexOption.IGNORE_CASE)
@@ -190,7 +232,7 @@ object ColorSets {
         val m = Regex("^(\\[[x ]\\]|---)\\s+(\\S+)").find(s) ?: return@mapNotNull null
         val name = m.groupValues[2]
         if (!name.contains(':') || !mine.containsMatchIn(name)) return@mapNotNull null
-        name.substringAfter(':') to when (m.groupValues[1]) { "[x]" -> "on"; "---" -> "broken"; else -> "off" }
+        name.substringAfter(':').replace("com.drdisagree.colorblendr", "ColorBlendr").replace("_dynamic_theme", "") to when (m.groupValues[1]) { "[x]" -> "on"; "---" -> "broken"; else -> "off" }
     }.distinct()
 
     fun phone() = "Android ${Build.VERSION.RELEASE}" + (if (isSamsung && Shell.ready) ", One UI ${Shell.run("getprop ro.build.version.oneui").out.trim().toIntOrNull()?.let { "${it / 10000}.${it / 100 % 100}" } ?: "?"}" else "") +
@@ -289,6 +331,7 @@ fun Page.colorCheck() {
     hero(face, 0)
     face.layoutParams = face.layoutParams.apply { height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT }
     val under = a.column()
+    val fix = a.column()
     var facts: ColorSets.Facts? = null
     var phone = ""
     var seen = ""
@@ -299,6 +342,7 @@ fun Page.colorCheck() {
         seen = now
         face.removeAllViews()
         face.addView(a.text(ColorSets.verdict(l), 19, 700).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE })
+        face.wide(fix)
         face.wide(a.row {
             addView(TinyApp(a, l.apps.first, if (l.apps.second == null) "Apps here" else "Older apps"), LinearLayout.LayoutParams(0, dp(82), 1f))
             l.apps.second?.let { addView(TinyApp(a, it, "Newer apps"), LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginStart = dp(10) }) }
@@ -306,6 +350,26 @@ fun Page.colorCheck() {
         face.wide(SetsView(a, l), 6)
         face.wide(under, 4)
         if (facts == null) under.wide(a.text("Reading the rest", 12, 500, c.soft), 2)
+        Work.load({ ColorSets.left() }) { left ->
+            fix.removeAllViews()
+            // The way back is offered as long as something is switched off.
+            val off = Ledger.has("sets")
+            if (left == null && !off) return@load
+            fix.wide(a.text(when {
+                left == null -> "The leftover color layer is off."
+                left.parts.any { it.first == 0 } -> "${left.app} left a color layer on. It covers the old set."
+                else -> "${left.app} still has a color layer in your second profile, so apps there keep the old colors."
+            }, 14, 500, c.soft), 2)
+            fix.wide(a.button(if (left != null) "Switch it off" else "Put it back", if (left != null) R.drawable.ic_layers else R.drawable.ic_undo, if (left != null) Screen.Style.MAIN else Screen.Style.PLAIN) {
+                it.isEnabled = false
+                io {
+                    val r = if (left != null) ColorSets.clear(left) else Ledger.restoreTool("sets")
+                    Bus.report(r); seen = ""
+                    // Android needs a moment to hand out the new colors.
+                    Thread.sleep(1500); Bus.changed()
+                }
+            }, 8)
+        }
         Work.load({ ColorSets.facts(a.applicationContext, l) to ColorSets.phone() }) { (f, ph) ->
             facts = f; phone = ph
             under.removeAllViews()
