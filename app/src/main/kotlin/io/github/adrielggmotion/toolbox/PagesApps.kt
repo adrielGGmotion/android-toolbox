@@ -107,10 +107,10 @@ private val memoryParts = listOf("Pictures and drawing" to listOf("Graphics"), "
 fun Page.hogs() {
     val list = a.column()
     val sum = a.text("Looking...", 15, 500, c.soft)
-    card(18) { addView(sum); wide(list, 6) }
+    val box = card(18) { addView(sum); wide(list, 6) }
     var open = true
     fun load() {
-        if (!Shell.ready) { sum.text = Shell.needText(); return }
+        if (waits(box)) return
         Work.load({
             val cores = Runtime.getRuntime().availableProcessors()
             val names = Apps.packages()
@@ -325,7 +325,7 @@ fun Page.apkGrabber() {
             Work.load({ grab(p) }) { r -> Bus.report(r) }
         }
     }
-    note("It goes to Downloads, in an Android Toolbox folder. Apps made of several parts are saved as one .apks file, which you can install with SAI or adb install-multiple.")
+    note("It goes to Downloads, in an Android Toolbox folder. Apps made of several parts are saved as one .apks file, which APK installer here can put on a phone.")
     note("Your data in the app isn't inside. Paid apps may still ask the store if you bought them.")
 }
 

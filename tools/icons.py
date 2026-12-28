@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Turns Material Symbols (rounded, filled, Apache 2.0) SVGs into vector drawables. Usage: icons.py <svg-400/rounded folder>"""
+"""Turns Material Symbols (rounded, filled, Apache 2.0) SVGs into vector drawables. Usage: icons.py <svg-400/rounded folder>
+A name that ends in _line gets the outline instead: the navigation bar fills only the icon of the page you're on."""
 import re,sys,os
 src=sys.argv[1]; here=os.path.dirname(os.path.abspath(__file__)); out=here+'/../app/src/main/res/drawable'
 for n in open(here+'/icons.txt').read().split():
-    p=f'{src}/{n}-fill.svg'
+    p=f'{src}/{n[:-5]}.svg' if n.endswith('_line') else f'{src}/{n}-fill.svg'
     if not os.path.exists(p): p=f'{src}/{n}.svg'
     if not os.path.exists(p): print('missing',n); continue
     d=re.search(r' d="([^"]+)"',open(p).read())[1]

@@ -12,6 +12,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Process
 import android.provider.Settings
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import java.io.File
@@ -24,8 +25,9 @@ import java.util.zip.ZipFile
 fun Page.appRemover() {
     val list = a.column()
     val gone = a.text("Looking...", 17, 700)
+    val box = a.column { addView(gone); wide(list, 4) }
     fun load() {
-        if (!Shell.ready) { gone.text = Shell.needText(); return }
+        if (waits(box.parent as View)) return
         Work.load({
             fun names(f: String) = Shell.run("pm list packages $f --user 0").out.lines().map { it.removePrefix("package:").trim() }.filter { it.isNotEmpty() }.toSet()
             (names("-s -u") - names("-s")).sorted()
@@ -55,7 +57,7 @@ fun Page.appRemover() {
             }
         }
     }
-    card { addView(gone); wide(list, 4) }
+    card { wide(box) }
     load()
     note("Look up a name you don't know before you remove it. Freezing it first in Freezer is the safer test.", R.drawable.ic_warning)
     note("A factory reset brings everything back too.")

@@ -8,6 +8,7 @@ enum class Group(val title: String, val icon: Int) {
     NETWORK("Network", R.drawable.ic_wifi),
     SOUND("Sound and light", R.drawable.ic_volume_up),
     TRICKS("Tricks", R.drawable.ic_electrical_services),
+    TINKER("Tinkering", R.drawable.ic_terminal),
 }
 
 /** What a tool can't work without. */
@@ -35,14 +36,50 @@ class Tool(
     val words: String = "", val page: Page.() -> Unit,
 ) {
     val plug: Plug? get() = Plugs.of(id)
+    /** The heading it stands under. */
+    val shelf: String get() = Toolbox.shelves.first { id in it.ids }.title
 
     fun matches(query: String): Boolean {
-        val all = "$name $line $words ${group.title}".lowercase()
+        val all = "$name $line $words ${group.title} $shelf".lowercase()
         return query.lowercase().split(' ').filter { it.isNotEmpty() }.all { it in all }
     }
 }
 
+/** Tools of one group that belong together, in the order they're shown. */
+class Shelf(val group: Group, val title: String, ids: String) { val ids = ids.split(' ') }
+
 object Toolbox {
+    val shelves = listOf(
+        Shelf(Group.SCREEN, "Filters", "red dim tint color mono smart looks mix vision texture hdr"),
+        Shelf(Group.SCREEN, "Over any app", "dots cover grid cross guide shield"),
+        Shelf(Group.SCREEN, "Speed, light and time", "hz light timeout awake rotate"),
+        Shelf(Group.SCREEN, "Size and text", "size density font shrink"),
+        Shelf(Group.SCREEN, "Comfort", "breaks neck easy clock"),
+        Shelf(Group.SCREEN, "Filter helpers", "shot finger filters"),
+        Shelf(Group.LOOK, "Colors and theme", "palette sets dark forcedark"),
+        Shelf(Group.LOOK, "Motion and touch", "anim blur touch back"),
+        Shelf(Group.LOOK, "Status bar and quiet", "bar strip demo peek clicks dream"),
+        Shelf(Group.APPS, "Keep them in check", "freeze rest sweep kill hogs starters"),
+        Shelf(Group.APPS, "One app at a time", "lock pin windows lang game compile"),
+        Shelf(Group.APPS, "Install and remove", "installer remover apk"),
+        Shelf(Group.APPS, "See what they do", "time sizes notelog xray doors"),
+        Shelf(Group.APPS, "Defaults", "links ime"),
+        Shelf(Group.POWER, "Battery", "battery bell eaters wakers saver doze fakebat"),
+        Shelf(Group.POWER, "Speed", "cpu meter bench perf"),
+        Shelf(Group.NETWORK, "Privacy", "dns fire live check scan"),
+        Shelf(Group.NETWORK, "Wi-Fi and data", "net wifis eaten data race"),
+        Shelf(Group.NETWORK, "Switches", "radios plane wifiadb"),
+        Shelf(Group.SOUND, "Listen", "volume eq ears quiet sleep"),
+        Shelf(Group.SOUND, "Make a sound", "noise tone metro"),
+        Shelf(Group.SOUND, "Light and buzz", "torch lamp morse buzz"),
+        Shelf(Group.TRICKS, "Shortcuts and automation", "rules keys float buttons tapper type"),
+        Shelf(Group.TRICKS, "Every day", "record note qr place zone setup"),
+        Shelf(Group.TRICKS, "Measure and test", "ruler level metal sensors eye lab"),
+        Shelf(Group.TINKER, "Settings", "hidden dev raw diff overlays"),
+        Shelf(Group.TINKER, "Commands and logs", "shell logs where restart"),
+        Shelf(Group.TINKER, "This phone", "facts codecs"),
+    )
+
     /** Tools that aren't checked yet stay out of sight. */
     private val waiting: Set<String> = emptySet()
 
@@ -106,13 +143,13 @@ object Toolbox {
             Need.DRAW, "landscape portrait orientation", Page::forceRotation),
         Tool("shield", Group.SCREEN, "Palm guard", "Ignores touches on the edges", R.drawable.ic_front_hand,
             Need.DRAW, "touch block edge accidental curved", Page::palmGuard),
-        Tool("lab", Group.SCREEN, "Screen lab", "Dead pixels, burn-in and touch tests", R.drawable.ic_monitor,
+        Tool("lab", Group.TRICKS, "Screen lab", "Dead pixels, burn-in and touch tests", R.drawable.ic_monitor,
             Need.NOTHING, "test pixel banding multitouch stuck", Page::screenLab),
         Tool("clock", Group.SCREEN, "Night clock", "For the bedside table", R.drawable.ic_schedule,
             Need.NOTHING, "alarm bedside red dim desk", Page::nightClock),
-        Tool("eye", Group.SCREEN, "Color picker", "The exact color of any pixel", R.drawable.ic_colorize,
+        Tool("eye", Group.TRICKS, "Color picker", "The exact color of any pixel", R.drawable.ic_colorize,
             Need.SHIZUKU, "eyedropper hex pixel magnifier", Page::colorPicker),
-        Tool("ruler", Group.SCREEN, "Ruler", "Real centimeters on the screen", R.drawable.ic_straighten,
+        Tool("ruler", Group.TRICKS, "Ruler", "Real centimeters on the screen", R.drawable.ic_straighten,
             Need.NOTHING, "measure cm inch", Page::ruler),
 
         Tool("shot", Group.SCREEN, "Clean screenshot", "Without dots and filters", R.drawable.ic_screenshot_monitor,
@@ -277,11 +314,11 @@ object Toolbox {
         // Tricks
         Tool("rules", Group.TRICKS, "Rules", "Tools that turn on by themselves", R.drawable.ic_rule,
             Need.NOTHING, "automation tasker routine schedule per app when", Page::rules),
-        Tool("raw", Group.TRICKS, "Raw settings", "Edit every setting Android keeps", R.drawable.ic_tune,
+        Tool("raw", Group.TINKER, "Raw settings", "Edit every setting Android keeps", R.drawable.ic_tune,
             Need.SHIZUKU, "secure global system table editor", Page::rawSettings),
-        Tool("diff", Group.TRICKS, "What changed?", "See what a switch really does", R.drawable.ic_compare_arrows,
+        Tool("diff", Group.TINKER, "What changed?", "See what a switch really does", R.drawable.ic_compare_arrows,
             Need.SHIZUKU, "detective snapshot compare diff", Page::whatChanged),
-        Tool("shell", Group.TRICKS, "Command line", "Run adb commands without a computer", R.drawable.ic_terminal,
+        Tool("shell", Group.TINKER, "Command line", "Run adb commands without a computer", R.drawable.ic_terminal,
             Need.SHIZUKU, "adb shell terminal", Page::commandLine),
         Tool("lock", Group.APPS, "App lock", "Asks for your finger or PIN first", R.drawable.ic_lock,
             Need.SHIZUKU, "applock fingerprint password hide protect private biometric", Page::appLock),
@@ -291,7 +328,7 @@ object Toolbox {
             Need.SHIZUKU, "volume buttons pattern shortcut hardware key gesture flashlight play pause", Page::keyTricks),
         Tool("buttons", Group.TRICKS, "Buttons", "Lock, screenshot, power menu and more", R.drawable.ic_buttons_alt,
             Need.SHIZUKU, "key event hardware broken power", Page::phoneButtons),
-        Tool("hidden", Group.TRICKS, "Hidden switches", "The ones your phone has but tucks away", R.drawable.ic_toggle_on,
+        Tool("hidden", Group.TINKER, "Hidden switches", "The ones your phone has but tucks away", R.drawable.ic_toggle_on,
             Need.SHIZUKU, "one ui samsung gesture hint fast charging shutter", Page::hiddenSwitches),
         Tool("place", Group.TRICKS, "Fake place", "Be in Tokyo without leaving the couch", R.drawable.ic_location_on,
             Need.SHIZUKU, "gps mock location spoof", Page::fakePlace),
@@ -313,28 +350,34 @@ object Toolbox {
             Need.NOTHING, "bubble tilt angle", Page::bubbleLevel),
         Tool("metal", Group.TRICKS, "Metal finder", "Screws and pipes in the wall", R.drawable.ic_radar,
             Need.NOTHING, "magnet detector compass", Page::metalFinder),
-        Tool("facts", Group.TRICKS, "Phone facts", "Everything about it, ready to copy", R.drawable.ic_info,
+        Tool("facts", Group.TINKER, "Phone facts", "Everything about it, ready to copy", R.drawable.ic_info,
             Need.NOTHING, "device info chip kernel widevine specs", Page::phoneFacts),
-        Tool("codecs", Group.TRICKS, "Video formats", "What the chip can play, like AV1", R.drawable.ic_movie,
+        Tool("codecs", Group.TINKER, "Video formats", "What the chip can play, like AV1", R.drawable.ic_movie,
             Need.NOTHING, "codec av1 hevc vp9 hardware decode", Page::codecs),
-        Tool("logs", Group.TRICKS, "Logs", "Why did that app crash?", R.drawable.ic_description,
+        Tool("logs", Group.TINKER, "Logs", "Why did that app crash?", R.drawable.ic_description,
             Need.SHIZUKU, "logcat crash error debug", Page::logs),
-        Tool("where", Group.TRICKS, "Screen names", "The real name of each screen", R.drawable.ic_pageview,
+        Tool("where", Group.TINKER, "Screen names", "The real name of each screen", R.drawable.ic_pageview,
             Need.SHIZUKU, "activity name current shortcut", Page::whatScreen),
-        Tool("overlays", Group.TRICKS, "Overlay switches", "Deep theme parts, for tinkerers", R.drawable.ic_layers,
+        Tool("overlays", Group.TINKER, "Overlay switches", "Deep theme parts, for tinkerers", R.drawable.ic_layers,
             Need.SHIZUKU, "rro cutout theme overlay notch", Page::overlays),
-        Tool("restart", Group.TRICKS, "Restart menu", "Recovery, download mode and more", R.drawable.ic_power_settings_new,
+        Tool("restart", Group.TINKER, "Restart menu", "Recovery, download mode and more", R.drawable.ic_power_settings_new,
             Need.SHIZUKU, "reboot bootloader recovery shutdown", Page::restartMenu),
         Tool("setup", Group.TRICKS, "Save my setup", "Options, modes and rules in one file", R.drawable.ic_save,
             Need.NOTHING, "backup restore export import", Page::saveSetup),
-        Tool("dev", Group.TRICKS, "Developer switches", "The useful ones, without the long list", R.drawable.ic_mobile_code,
+        Tool("dev", Group.TINKER, "Developer switches", "The useful ones, without the long list", R.drawable.ic_mobile_code,
             Need.SHIZUKU, "touches layout bounds gpu", Page::devSwitches),
     )
 
     val tools: List<Tool> = everything.filter { it.id !in waiting }
+    /** What the home screen shows until something is starred. */
+    val first = listOf("red", "dots", "hz")
     private val byId = tools.associateBy { it.id }
     fun of(id: String) = byId[id]
     fun search(q: String) = tools.filter { it.matches(q) }.sortedBy { if (it.name.contains(q.trim(), true)) 0 else 1 }
+
+    /** The pages that were open last, newest first. */
+    fun recent(): List<Tool> = home.getString("recent", "")!!.split(' ').mapNotNull { of(it) }
+    fun opened(id: String) = home.edit().putString("recent", (listOf(id) + recent().map { it.id }.filter { it != id }).take(8).joinToString(" ")).apply()
 
     fun stars(): Set<String> = home.getStringSet("stars", emptySet())!!
     fun star(id: String, on: Boolean) = home.edit().putStringSet("stars", if (on) stars() + id else stars() - id).apply()

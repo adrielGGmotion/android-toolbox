@@ -84,11 +84,10 @@ fun eaters(out: String): Pair<List<Eater>, Map<String, Float>> {
 fun Page.batteryEaters() {
     val sum = a.text("Adding it up...", 15, 500, c.soft)
     val list = a.column()
-    card(18) { addView(sum); wide(list, 6) }
+    val box = card(18) { addView(sum); wide(list, 6) }
     val hard = card {}
     hard.visibility = android.view.View.GONE
-    if (!Shell.ready) sum.text = Shell.needText()
-    else Work.load({ eaters(Shell.run("dumpsys batterystats --checkin --charged | grep ',pwi,'", 60_000).out) }) { (apps, parts) ->
+    if (!waits(box)) Work.load({ eaters(Shell.run("dumpsys batterystats --checkin --charged | grep ',pwi,'", 60_000).out) }) { (apps, parts) ->
         val shown = apps.filter { it.mah >= .05f }.take(16)
         val top = shown.firstOrNull()?.mah ?: 1f
         sum.text = if (shown.isEmpty()) "Nothing worth showing yet. Android starts counting again after each full charge." else "Since the last full charge"
@@ -114,10 +113,10 @@ fun locks(out: String): List<Pair<Int, String>> = Regex("(PARTIAL|SCREEN_\\w+|FU
 fun Page.whoIsAwake() {
     val list = a.column()
     val later = a.column()
-    card(18) { addView(a.text("Keeping the phone awake now", 17, 700)); wide(list, 4) }
-    card { addView(a.text("Wants to wake it later", 17, 700)); wide(later, 4) }
+    val now = card(18) { addView(a.text("Keeping the phone awake now", 17, 700)); wide(list, 4) }
+    val soon = card { addView(a.text("Wants to wake it later", 17, 700)); wide(later, 4) }
     fun load() {
-        if (!Shell.ready) { list.removeAllViews(); list.addView(a.text(Shell.needText(), 15, 400, c.soft)); return }
+        if (waits(now, soon)) return
         Work.load({
             val l = locks(Shell.run("dumpsys power | grep -E 'WAKE_LOCK +.'").out).filter { it.second != "toolbox:awake" }
             // Each line is one alarm that is allowed to wake the phone.
@@ -181,7 +180,7 @@ fun Page.processor() {
     val most = HashMap<Int, Float>()
     fun load() {
         if (!open) return
-        if (!Shell.ready) { say.text = Shell.needText(); return }
+        if (waits(say, heat)) return
         val also = round++ % 3 == 0
         Work.load({
             val o = Shell.run("for c in /sys/devices/system/cpu/cpu[0-9]*; do echo \"\$c \$(cat \$c/cpufreq/scaling_cur_freq 2>/dev/null) \$(cat \$c/cpufreq/cpuinfo_max_freq 2>/dev/null)\"; done" + if (also) "; echo HEAT; dumpsys thermalservice" else "").out

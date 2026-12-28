@@ -376,7 +376,7 @@ fun Page.screenRecorder() {
     live { b.text = if (Recorder.on) "Stop" else "Record" }
     flag("Cut the status bar away", null, "notop", false)
     flag("Cut the navigation bar away", null, "nonav", false)
-    flag("Tidy status bar", "Full battery and no notifications, like Demo status bar.", "tidy", false)
+    flag("Tidy status bar", "Full battery and no notifications, like Clean status bar.", "tidy", false)
     flag("Floating control", "Shows the time and stops it. It isn't in the clip.", "pill", true)
     flag("Show touches", null, "touches", false)
     flag("Count down first", null, "wait", true)

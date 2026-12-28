@@ -148,6 +148,7 @@ class ToolsArt(a: Screen) : LinearLayout(a) {
     private fun wink() = ValueAnimator.ofFloat(0f, 1f, 0f).apply { duration = 190; addUpdateListener { shut = it.animatedValue as Float; invalidate() }; start() }
     private fun again() { removeCallbacks(blink); postDelayed(blink, 2600L + (Math.random() * 6000).toLong()) }
     override fun onWindowFocusChanged(has: Boolean) { super.onWindowFocusChanged(has); if (has) again() else removeCallbacks(blink) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (hasWindowFocus()) again() }
     override fun onDetachedFromWindow() { removeCallbacks(blink); super.onDetachedFromWindow() }
 
     private fun mix() {

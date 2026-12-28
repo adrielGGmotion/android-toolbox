@@ -67,12 +67,12 @@ private fun links(): List<Link> = Shell.run("cat /proc/net/tcp /proc/net/tcp6").
 fun Page.liveConnections() {
     val sum = a.text("Looking...", 15, 500, c.soft)
     val list = a.column()
-    card(18) { addView(sum); wide(list, 6) }
+    val box = card(18) { addView(sum); wide(list, 6) }
     var open = true
     closing += { open = false }
     fun load() {
         if (!open) return
-        if (!Shell.ready) { sum.text = Shell.needText(); return }
+        if (waits(box)) return
         Work.load({ links().groupBy { it.uid } }) { all ->
             if (!open) return@load
             sum.text = if (all.isEmpty()) "Nobody is connected right now" else "${all.size} ${if (all.size == 1) "app is" else "apps are"} connected right now"
@@ -141,9 +141,9 @@ fun Page.savedWifi() {
     a.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
     val list = a.column()
     val state = a.text("", 15, 500, c.soft)
-    card(18) { addView(state); addView(list) }
+    val box = card(18) { addView(state); addView(list) }
     fun load() {
-        if (!Shell.ready) { state.text = Shell.needText(); return }
+        if (waits(box)) return
         state.text = "Reading..."
         Work.load({ Shell.wifi() }) { all ->
             list.removeAllViews()

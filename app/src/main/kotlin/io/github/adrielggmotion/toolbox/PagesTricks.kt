@@ -20,7 +20,7 @@ private fun Page.copy(s: String) {
 }
 
 fun Page.rawSettings() {
-    note("Change one thing at a time. Old values stay in Access, so you can go back.", R.drawable.ic_warning)
+    note("Change one thing at a time. Old values stay in Settings, so you can go back.", R.drawable.ic_warning)
     var table = Sys.SYSTEM
     var all: Map<String, String> = emptyMap()
     var query = ""
@@ -29,7 +29,7 @@ fun Page.rawSettings() {
     fun show() {
         val hits = all.entries.filter { query in it.key.lowercase() || query in it.value.lowercase() }.sortedBy { it.key }
         count.text = when {
-            !Shell.ready -> Shell.needText()
+            !Shell.ready -> ""
             all.isEmpty() -> "Reading..."
             hits.size > 60 -> "${hits.size} settings, first 60 shown. Search to narrow it down."
             else -> "${hits.size} ${if (hits.size == 1) "setting" else "settings"}"

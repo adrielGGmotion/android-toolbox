@@ -23,6 +23,7 @@ class ToolActivity : Screen() {
         super.onCreate(state)
         tool = Toolbox.of(intent.getStringExtra(ID) ?: intent.data?.lastPathSegment ?: "") ?: return finish()
         title = tool.name
+        if (state == null) Toolbox.opened(tool.id)
         body = column { clipToPadding = false }
         val scroll = ScrollView(this).apply { addView(body); isFillViewport = true; isVerticalScrollBarEnabled = false }
         root.addView(scroll, FrameLayout.LayoutParams(FILL, FILL))
@@ -113,6 +114,8 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
         live {
             val m = tool.need.missing()
             if (m == last) return@live
+            // These pages read the phone when they open, so they start over once Shizuku runs.
+            if (m == null && last != "?" && tool.plug == null) a.recreate()
             last = m
             v.removeAllViews()
             if (m != null) v.wide(a.row {
@@ -126,6 +129,12 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
                 setOnClickListener { ToolActions.needSheet(a, tool, m) }
             }, 16)
         }
+    }
+
+    /** True without Shizuku. The card on top already says so, so [parts] that would stay empty go away until it runs. */
+    fun waits(vararg parts: View): Boolean {
+        parts.forEach { it.visibility = if (Shell.ready) View.VISIBLE else View.GONE }
+        return !Shell.ready
     }
 
     private fun switch() {

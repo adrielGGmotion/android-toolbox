@@ -247,7 +247,7 @@ object AppLock : Plug("lock") {
         nm.createNotificationChannel(NotificationChannel("lock", "App lock is paused", NotificationManager.IMPORTANCE_DEFAULT))
         nm.notify(8, Notification.Builder(app, "lock").setSmallIcon(R.drawable.ic_lock_open).setContentTitle("App lock is paused")
             .setContentText("Shizuku stopped, so your locked apps are open. Start it again.").setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(app, 8, AccessActivity.gates(app), PendingIntent.FLAG_IMMUTABLE)).build())
+            .setContentIntent(PendingIntent.getActivity(app, 8, AccessActivity.intent(app), PendingIntent.FLAG_IMMUTABLE)).build())
     }
 }
 
@@ -267,7 +267,6 @@ class Ask(private val a: Activity, private val title: String, private val line: 
                     override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) { stop = null; done(true) }
                     override fun onAuthenticationError(code: Int, text: CharSequence?) {
                         stop = null
-                        android.util.Log.i(TAG, "lock answer $code $text")
                         // Android gives up by itself when the screen is still moving. That's not a no.
                         if (code == BiometricPrompt.BIOMETRIC_ERROR_CANCELED && tries++ < 3 && !a.isFinishing) root(a).postDelayed({ if (!a.isFinishing) start() }, 350)
                         else done(false)

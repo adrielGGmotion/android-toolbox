@@ -151,7 +151,7 @@ fun Page.filterCheck() {
     }
     cleanFilters()
     button("Check root too", R.drawable.ic_key, Screen.Style.PLAIN, 10) { check(true) }
-    note("If a tool acts up, copy the report and send it to whoever fixes this app.")
+    note("If a tool acts up, copy the report and add it to an issue on GitHub. Nothing personal is in it.")
 }
 
 fun Page.cleanFilters() {

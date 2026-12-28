@@ -167,7 +167,7 @@ fun Page.radioDesk() {
         Radio("Wi-Fi", R.drawable.ic_wifi, { g("wifi_on") }) { "cmd wifi set-wifi-enabled ${if (it) "enabled" else "disabled"} || svc wifi ${if (it) "enable" else "disable"}" },
         Radio("Mobile data", R.drawable.ic_lte_mobiledata, { g("mobile_data") }) { "cmd phone data ${if (it) "enable" else "disable"} || svc data ${if (it) "enable" else "disable"}" },
         Radio("Bluetooth", R.drawable.ic_bluetooth, { a.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled ?: false }) { "cmd bluetooth_manager ${if (it) "enable" else "disable"}" },
-        Radio("NFC", R.drawable.ic_nfc, { android.nfc.NfcAdapter.getDefaultAdapter(a)?.isEnabled ?: false }) { "svc nfc ${if (it) "enable" else "disable"}" },
+        Radio("NFC", R.drawable.ic_nfc, { try { android.nfc.NfcAdapter.getDefaultAdapter(a)?.isEnabled ?: false } catch (_: SecurityException) { false } }) { "svc nfc ${if (it) "enable" else "disable"}" },
         Radio("Airplane mode", R.drawable.ic_flight, { g("airplane_mode_on") }) { "cmd connectivity airplane-mode ${if (it) "enable" else "disable"}" },
         Radio("Location", R.drawable.ic_location_on, { a.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }) { "cmd location set-location-enabled $it" },
     )

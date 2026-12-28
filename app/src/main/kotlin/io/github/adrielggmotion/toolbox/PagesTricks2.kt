@@ -247,10 +247,11 @@ fun Page.logs() {
     var query = ""
     closing += { going = false }
     val state = words("", 14)
+    val box = a.column { background = round(c.card, 20); setPadding(dp(14), dp(12), dp(14), dp(12)); addView(out) }
     val levels = mapOf("all" to "*:V", "warn" to "*:W", "error" to "*:E")
     fun load() {
         if (!going) return
-        if (!Shell.ready) { state.text = Shell.needText(); return }
+        if (waits(state, box)) return
         val kind = cfg.str("kind", "warn")
         val uid = app1?.let { p -> try { a.packageManager.getApplicationInfo(p, 0).uid } catch (_: Exception) { null } }
         val cmd = "logcat -d -v time" + (if (kind == "crash") " -b crash" else "") + (uid?.let { " --uid=$it" } ?: "") + " " + (levels[kind] ?: "*:V") + (if (query.isEmpty()) "" else " | grep -iF ${q(query)}") + " | tail -n 160"
@@ -272,7 +273,7 @@ fun Page.logs() {
     add(f, 14)
     buttons("Pick an app" to { pickApps("Whose log?", false) { app1 = it.firstOrNull() } }, "Every app" to { app1 = null }, "Copy" to { copyText(out.text.toString()) },
         "Share" to { a.open(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, out.text.toString()), null)) })
-    add(a.column { background = round(c.card, 20); setPadding(dp(14), dp(12), dp(14), dp(12)); addView(out) }, 14)
+    add(box, 14)
     load()
     note("Logs can hold names and addresses. Read them before you share.", R.drawable.ic_warning)
 }
@@ -368,6 +369,7 @@ class GraphView(c: Context, private val colors: IntArray) : View(c) {
 fun Page.sensors() {
     val sm = a.getSystemService(SensorManager::class.java)
     val all = sm.getSensorList(Sensor.TYPE_ALL).distinctBy { it.type to it.name }
+    if (all.isEmpty()) return note("This phone reports no sensors.")
     val name = a.text("Pick a sensor below", 17, 700)
     val value = a.text("", 15, 500, c.soft).apply { fontFeatureSettings = "tnum"; minLines = 2 }
     val graph = GraphView(a, intArrayOf(c.main, c.warn, Color.rgb(90, 170, 90)))
@@ -390,7 +392,6 @@ fun Page.sensors() {
             }
         }.also { sm.registerListener(it, s, SensorManager.SENSOR_DELAY_UI) }
     }
-    if (all.isEmpty()) note("This phone reports no sensors.")
     val kinds = mapOf(1 to "Movement", 2 to "Magnet", 4 to "Turning", 5 to "Light", 6 to "Air pressure", 8 to "Nearness", 9 to "Gravity", 10 to "Movement without gravity", 11 to "Rotation", 13 to "Air temperature", 12 to "Humidity", 18 to "Step", 19 to "Step counter")
     links(all.filter { it.type in kinds }.distinctBy { it.type }.map { s -> Triple(kinds.getValue(s.type), null) { listen(s) } })
     val rest = all.filter { it.type !in kinds }
@@ -500,7 +501,7 @@ fun Page.hiddenSwitches() {
     val state = a.text("Asking the phone...", 15, 400, c.soft)
     add(state, 18)
     add(box, 10)
-    if (!Shell.ready) { state.text = Shell.needText(); return }
+    if (waits(state)) return
     Work.load({ listOf(Sys.SYSTEM, Sys.SECURE, Sys.GLOBAL).associateWith { t -> Shell.run("settings list $t").out.lines().filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') } } }) { all ->
         // Only plain on and off values. Anything else isn't a simple switch on this phone.
         val here = oneUi.filter { all.getValue(it.table)[it.key] in setOf("0", "1") }
@@ -558,7 +559,7 @@ fun Page.overlays() {
     add(f, 14)
     add(state, 14)
     add(list, 10)
-    if (!Shell.ready) { state.text = Shell.needText(); return }
+    if (waits(state)) return
     Work.load({
         var target = ""
         Shell.run("cmd overlay list --user 0").out.lines().mapNotNull { l ->

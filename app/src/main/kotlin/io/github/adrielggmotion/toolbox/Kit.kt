@@ -140,6 +140,8 @@ abstract class Screen : Activity() {
 
     /** Keeps the clock and the navigation buttons readable while a page scrolls under them. */
     open val scrims get() = true
+    /** Not needed where a bar already stands behind the navigation buttons. */
+    open val footScrim get() = true
 
     private inner class Scrims : FrameLayout(this@Screen) {
         private val top = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(c.bg, fade(c.bg, .9f), fade(c.bg, 0f)))
@@ -147,6 +149,7 @@ abstract class Screen : Activity() {
         override fun dispatchDraw(g: Canvas) {
             super.dispatchDraw(g)
             top.setBounds(0, 0, width, insetTop + dp(10)); top.draw(g)
+            if (!footScrim) return
             bottom.setBounds(0, height - insetBottom - dp(14), width, height); bottom.draw(g)
         }
     }
