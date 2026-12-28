@@ -125,6 +125,8 @@ object Toolbox {
         // Look and feel
         Tool("palette", Group.LOOK, "Color palette", "Pick your own Material You colors", R.drawable.ic_format_paint,
             Need.SECURE, "monet theme accent dynamic color", Page::colorPalette),
+        Tool("sets", Group.LOOK, "Color check", "See which colors your phone forgot", R.drawable.ic_rule,
+            Need.NOTHING, "monet theme accent dynamic material you palette test one ui wrong blue stuck", Page::colorCheck),
         Tool("anim", Group.LOOK, "Animation speed", "Quicker, slower or gone", R.drawable.ic_animation,
             Need.SECURE, "transition fast duration", Page::animationSpeed),
         Tool("dark", Group.LOOK, "Dark theme", "One switch, also as a tile", R.drawable.ic_dark_mode,

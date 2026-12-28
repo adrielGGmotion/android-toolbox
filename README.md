@@ -1,6 +1,6 @@
 # Android Toolbox
 
-133 small tools for Android in one app: screen filters, hidden switches, sound, network and a few tricks. Many use [Shizuku](https://shizuku.rikka.app), so they need no root.
+134 small tools for Android in one app: screen filters, hidden switches, sound, network and a few tricks. Many use [Shizuku](https://shizuku.rikka.app), so they need no root.
 
 No internet permission, no trackers, no ads. When no tool is on, nothing of it runs in the background.
 
@@ -71,6 +71,7 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 <summary><b>Look and feel</b>, 13 tools</summary>
 
 - **Color palette**: pick your own Material You colors
+- **Color check**: see which colors your phone forgot
 - **Animation speed**: quicker, slower or gone
 - **Dark theme**: one switch, also as a tile
 - **Dark for every app**: for apps without a dark theme

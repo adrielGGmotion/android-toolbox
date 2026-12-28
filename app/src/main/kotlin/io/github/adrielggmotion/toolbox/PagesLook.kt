@@ -34,6 +34,7 @@ fun Page.colorPalette() {
     if (android.os.Build.VERSION.SDK_INT >= 34) knob("Extra contrast", "contrast", 0, 100, 0, 50) { if (it == 0) "Normal" else if (it == 50) "Medium" else "High" }
     note("Apps change at once, with no restart. If the strip above stays the same, your phone keeps its colors somewhere else." +
         if (isSamsung) " One UI does this when its own Color palette is on, so turn that on in Wallpaper and style first." else "")
+    button("Some apps have the wrong color?", R.drawable.ic_rule) { ToolActivity.open(a, "sets") }
     how("Android keeps the chosen color and style in one hidden setting. Its theme service reads it and builds every shade.",
         "settings put secure theme_customization_overlay_packages {...}")
 }
