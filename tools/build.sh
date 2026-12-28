@@ -7,7 +7,7 @@
 #   kotlin-*.jar (compiler 2.2.21), dalvik-dx-16.0.1.jar, shizuku-*.jar, pg/*.jar (ProGuard 7.7)
 set -e
 cd "$(dirname "$0")/.."
-TC=${TC:?set TC to that folder}; ID=io.github.adrielggmotion.toolbox; O=build/offline; VER=1.16; CODE=18
+TC=${TC:?set TC to that folder}; ID=io.github.adrielggmotion.toolbox; O=build/offline; VER=1.17; CODE=19
 unset JAVA_TOOL_OPTIONS
 rm -rf $O/gen $O/dex $O/res.zip; mkdir -p $O/gen $O/dex
 sed "s/\${applicationId}/$ID/g; s/<manifest /<manifest package=\"$ID\" /" app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml

@@ -47,7 +47,7 @@ fun maker(a: Screen): View {
                 link(
                     "Profile",
                     "GitHub profile",
-                    R.drawable.ic_person,
+                    R.drawable.ic_github,
                     a.c.onMain,
                     Links.PROFILE,
                 ),

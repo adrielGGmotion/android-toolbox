@@ -12,8 +12,8 @@ android {
         minSdk = 31
         targetSdk = 36
         // Keep in step with tools/build.sh.
-        versionCode = 18
-        versionName = "1.16"
+        versionCode = 19
+        versionName = "1.17"
     }
 
     signingConfigs {

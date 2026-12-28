@@ -82,8 +82,8 @@ class SettingsPage(private val a: Screen) {
                     )
                 },
                 tile(
-                    R.drawable.ic_mobile_code,
-                    "GitHub",
+                    R.drawable.ic_code,
+                    "GitHub repo",
                     "Source code on GitHub, opens in the browser",
                 ) {
                     a.open(
@@ -585,6 +585,14 @@ class SettingsPage(private val a: Screen) {
                         "Material Symbols",
                         "The icons, by Google. Apache 2.0.",
                         "apache-2.0.txt",
+                    )
+                )
+                .line(
+                    thanks(
+                        R.drawable.ic_github,
+                        "Octicons",
+                        "The GitHub icon, by GitHub. MIT.",
+                        "octicons-MIT.txt",
                     )
                 )
                 .line(

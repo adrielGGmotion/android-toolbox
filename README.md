@@ -428,6 +428,7 @@ The interface uses Android's own views, without Compose. That keeps the app at a
 - [Shizuku API](https://github.com/RikkaApps/Shizuku-API) by RikkaW, MIT
 - The font [Gabarito](https://github.com/naipefoundry/gabarito) by Naipe Foundry, SIL Open Font License
 - Icons from [Material Symbols](https://fonts.google.com/icons) by Google, Apache 2.0
+- The GitHub icon from [Octicons](https://github.com/primer/octicons) by GitHub, MIT
 - [Kotlin](https://kotlinlang.org) by JetBrains, Apache 2.0
 
 Their license texts are in `app/src/main/assets/licenses`, and in the app under Settings.
