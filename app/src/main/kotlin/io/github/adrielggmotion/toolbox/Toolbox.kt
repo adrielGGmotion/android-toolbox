@@ -363,7 +363,7 @@ object Toolbox {
                 "neck",
                 Group.SCREEN,
                 "Neck check",
-                "A nudge when you look down for long",
+                "Reminds you when you look down for long",
                 R.drawable.ic_self_improvement,
                 Need.DRAW,
                 "posture reminder head health tilt back",

@@ -69,7 +69,7 @@ No internet permission, no trackers, no ads. When no tool is on, nothing of it r
 **Comfort**
 
 - Eye breaks: every 20 minutes, look far for 20 seconds
-- Neck check: a nudge when you look down for long
+- Neck check: reminds you when you look down for long
 - Easy reading: bold, sharp and calm, in one switch
 - Night clock: for the bedside table
 

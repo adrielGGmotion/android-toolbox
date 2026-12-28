@@ -765,11 +765,11 @@ class SliderView(
                 ): Boolean =
                     when (action) {
                         AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> {
-                            nudge(1)
+                            stepBy(1)
                             true
                         }
                         AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {
-                            nudge(-1)
+                            stepBy(-1)
                             true
                         }
                         else -> super.performAccessibilityAction(host, action, args)
@@ -777,7 +777,7 @@ class SliderView(
             }
     }
 
-    private fun nudge(dir: Int) {
+    private fun stepBy(dir: Int) {
         val jump = maxOf(step, (max - min) / 20 / step * step)
         set(value + dir * jump)
         moved(value, true)
@@ -786,11 +786,11 @@ class SliderView(
     override fun onKeyDown(code: Int, e: android.view.KeyEvent): Boolean =
         when (code) {
             android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                nudge(1)
+                stepBy(1)
                 true
             }
             android.view.KeyEvent.KEYCODE_DPAD_LEFT -> {
-                nudge(-1)
+                stepBy(-1)
                 true
             }
             else -> super.onKeyDown(code, e)

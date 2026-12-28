@@ -171,7 +171,7 @@ class NeckArt(
 
 /** A card over any app that comes and goes by itself. Only one at a time. */
 @SuppressLint("StaticFieldLeak") // Uses the application context only.
-object Nudge {
+object Reminder {
     private var box: FrameLayout? = null
     private var gone: (() -> Unit)? = null
     val open
@@ -221,7 +221,7 @@ object Nudge {
         try {
             Windows.wm.addView(f, lp)
         } catch (e: RuntimeException) {
-            android.util.Log.w(TAG, "no nudge", e)
+            android.util.Log.w(TAG, "no reminder", e)
             return false
         }
         box = f
@@ -320,7 +320,7 @@ object Breaks {
                 on = value
                 used = 0
                 since = 0
-                if (on && Nudge.awake()) run() else pause()
+                if (on && Reminder.awake()) run() else pause()
             }
         }
         return Res.OK
@@ -348,7 +348,7 @@ object Breaks {
     private fun again(early: Long = every) {
         used = (every - early).coerceAtLeast(0)
         since = 0
-        if (on && Nudge.awake()) run()
+        if (on && Reminder.awake()) run()
     }
 
     fun screen(lit: Boolean) {
@@ -356,7 +356,7 @@ object Breaks {
         if (!lit) {
             pause()
             darkAt = SystemClock.elapsedRealtime()
-            if (frame != null) Nudge.hide()
+            if (frame != null) Reminder.hide()
             return
         }
         // The eyes rested on their own.
@@ -366,7 +366,7 @@ object Breaks {
 
     private fun come() {
         if (!on) return
-        if (Nudge.open || Nudge.bad(cfg.flag("sideways", true))) {
+        if (Reminder.open || Reminder.bad(cfg.flag("sideways", true))) {
             Work.main.postDelayed(due, 30_000)
             return
         }
@@ -382,17 +382,23 @@ object Breaks {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
         val number =
-            Nudge.label("$rest", if (whole) 64 else 38, 800, if (whole) c.main else c.onOn).apply {
-                fontFeatureSettings = "tnum"
-                includeFontPadding = false
-                gravity = Gravity.CENTER
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
+            Reminder.label("$rest", if (whole) 64 else 38, 800, if (whole) c.main else c.onOn)
+                .apply {
+                    fontFeatureSettings = "tnum"
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
         val title =
-            Nudge.label("Look far away", if (whole) 30 else 20, 800, if (whole) c.ink else c.onOn)
+            Reminder.label(
+                    "Look far away",
+                    if (whole) 30 else 20,
+                    800,
+                    if (whole) c.ink else c.onOn,
+                )
                 .apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val line =
-            Nudge.label(
+            Reminder.label(
                 if (cfg.flag("buzz", true)) "Out of a window, if you can. I'll buzz."
                 else "Out of a window, if you can.",
                 if (whole) 17 else 15,
@@ -401,17 +407,17 @@ object Breaks {
             )
         var done = false
         fun leave(next: Long) {
-            if (!done || Nudge.open) {
+            if (!done || Reminder.open) {
                 again(next)
-                Nudge.hide()
+                Reminder.hide()
             }
         }
         val pills =
             LinearLayout(app).apply {
                 gravity = if (whole) Gravity.CENTER else Gravity.START
-                addView(Nudge.pill("In 5 minutes", c) { leave(5 * 60_000L) })
+                addView(Reminder.pill("In 5 minutes", c) { leave(5 * 60_000L) })
                 gap(8)
-                addView(Nudge.pill("Skip", c) { leave(every) })
+                addView(Reminder.pill("Skip", c) { leave(every) })
             }
         val card =
             LinearLayout(app).apply {
@@ -424,7 +430,7 @@ object Breaks {
                     wide(line.apply { gravity = Gravity.CENTER }, 4)
                     wide(pills, 28)
                 } else {
-                    background = Nudge.paper(c)
+                    background = Reminder.paper(c)
                     setPadding(dp(18), dp(16), dp(20), dp(16))
                     gravity = Gravity.CENTER_VERTICAL
                     addView(ring, LinearLayout.LayoutParams(dp(92), dp(92)))
@@ -448,13 +454,13 @@ object Breaks {
             }
         if (whole) ring.track = c.cardHigh
         if (
-            !Nudge.show(card, whole, c) {
+            !Reminder.show(card, whole, c) {
                 frame?.let { Work.main.removeCallbacks(it) }
                 frame = null
             }
         )
             return false
-        Nudge.buzz(35)
+        Reminder.buzz(35)
         val from = SystemClock.elapsedRealtime()
         frame =
             object : Runnable {
@@ -481,7 +487,7 @@ object Breaks {
                             else "That's how it goes"
                         number.visibility = View.INVISIBLE
                         pills.visibility = View.INVISIBLE
-                        if (cfg.flag("buzz", true)) Nudge.buzz(120, 90, 220)
+                        if (cfg.flag("buzz", true)) Reminder.buzz(120, 90, 220)
                         if (cfg.flag("sound", false)) ding()
                         if (on) {
                             cfg.set("done", today + 1)
@@ -489,7 +495,7 @@ object Breaks {
                         }
                         again()
                         Bus.redraw()
-                        val close = Runnable { Nudge.hide() }
+                        val close = Runnable { Reminder.hide() }
                         frame = close
                         Work.main.postDelayed(close, 2200)
                     }
@@ -562,7 +568,7 @@ fun Page.eyeBreaks() {
     closing += { ring.removeCallbacks(tick) }
     button("Try it now", R.drawable.ic_play_arrow, Screen.Style.TONE, 14) {
         if (!Sys.canDraw) ToolActions.needSheet(a, tool, tool.need.missing() ?: "")
-        else if (!Nudge.open) Breaks.show()
+        else if (!Reminder.open) Breaks.show()
     }
     chips("Every", listOf(10, 20, 30, 45, 60).map { it to "$it min" }, { cfg.int("every", 20) }) {
         save("every", it)
@@ -656,7 +662,7 @@ object Neck : SensorEventListener {
             if (value != on) {
                 on = value
                 down = 0
-                listen(on && Nudge.awake())
+                listen(on && Reminder.awake())
             }
         }
         return Res.OK
@@ -665,7 +671,7 @@ object Neck : SensorEventListener {
     fun screen(lit: Boolean) {
         if (on) {
             listen(lit)
-            if (!lit && card != null) Nudge.hide()
+            if (!lit && card != null) Reminder.hide()
         }
     }
 
@@ -698,8 +704,8 @@ object Neck : SensorEventListener {
             if (hand.flat < limit - 6) up += step else up = 0
             if (up > 900 && title?.text != GOOD) {
                 title?.text = GOOD
-                Nudge.buzz(60)
-                Work.main.postDelayed({ if (card === art) Nudge.hide() }, 1500)
+                Reminder.buzz(60)
+                Work.main.postDelayed({ if (card === art) Reminder.hide() }, 1500)
             }
             return
         }
@@ -708,7 +714,7 @@ object Neck : SensorEventListener {
         else if (hand.held || hand.flat <= limit) down = (down - step * 2).coerceAtLeast(0)
         if (down >= wait) {
             down = 0
-            if (!Nudge.open && !Nudge.bad(true)) show()
+            if (!Reminder.open && !Reminder.bad(true)) show()
         }
     }
 
@@ -723,12 +729,12 @@ object Neck : SensorEventListener {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
         val t =
-            Nudge.label("Lift your phone a bit", 20, 800, c.onOn).apply {
+            Reminder.label("Lift your phone a bit", 20, 800, c.onOn).apply {
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
         val box =
             LinearLayout(app).apply {
-                background = pressable(Nudge.paper(c), c.onOn, 34)
+                background = pressable(Reminder.paper(c), c.onOn, 34)
                 setPadding(dp(14), dp(14), dp(20), dp(14))
                 gravity = Gravity.CENTER_VERTICAL
                 addView(art, LinearLayout.LayoutParams(dp(112), dp(96)))
@@ -738,7 +744,7 @@ object Neck : SensorEventListener {
                         orientation = LinearLayout.VERTICAL
                         addView(t)
                         wide(
-                            Nudge.label(
+                            Reminder.label(
                                 "Your neck has been down for a while. Tap to close.",
                                 15,
                                 400,
@@ -750,22 +756,22 @@ object Neck : SensorEventListener {
                     LinearLayout.LayoutParams(0, WRAP, 1f),
                 )
                 role("android.widget.Button")
-                setOnClickListener { Nudge.hide() }
+                setOnClickListener { Reminder.hide() }
             }
         up = 0
         if (
-            !Nudge.show(box, false, c) {
+            !Reminder.show(box, false, c) {
                 card = null
                 title = null
-                listen(on && Nudge.awake())
+                listen(on && Reminder.awake())
             }
         )
             return false
         card = art
         title = t
         listen(true, true)
-        if (cfg.flag("buzz", true)) Nudge.buzz(40, 80, 40)
-        Work.main.postDelayed({ if (card === art) Nudge.hide() }, 12_000)
+        if (cfg.flag("buzz", true)) Reminder.buzz(40, 80, 40)
+        Work.main.postDelayed({ if (card === art) Reminder.hide() }, 12_000)
         return true
     }
 }
@@ -809,7 +815,7 @@ fun Page.neckCheck() {
     live { art.invalidate() }
     button("Show me the reminder", R.drawable.ic_play_arrow, Screen.Style.TONE, 14) {
         if (!Sys.canDraw) ToolActions.needSheet(a, tool, tool.need.missing() ?: "")
-        else if (!Nudge.open) Neck.show()
+        else if (!Reminder.open) Neck.show()
     }
     chips(
         "Remind me after",

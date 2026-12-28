@@ -189,6 +189,6 @@ fun Float.trim(): String = if (this == toInt().toFloat()) toInt().toString() els
 
 /** Keep these two the same as in build.gradle.kts and tools/build.sh. */
 object BuildInfo {
-    const val NAME = "1.14"
-    const val CODE = 16
+    const val NAME = "1.15"
+    const val CODE = 17
 }
