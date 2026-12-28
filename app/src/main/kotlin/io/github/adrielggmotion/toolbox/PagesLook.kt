@@ -293,7 +293,9 @@ fun Page.longPress() {
         }
         true
     }
-    slider("Hold for", 100, 1500, cfg.int("ms", 250), 25, { "$it ms" }) { v, _ -> save("ms", v) }
+    slider("Hold for", 100, 1500, cfg.int("ms", 250), 25, { "$it ms" }) { v, done ->
+        save("ms", v, done)
+    }
     note(
         "Right now Android waits ${ViewConfiguration.getLongPressTimeout()} ms. Under 200 you may long press by accident."
     )

@@ -49,5 +49,7 @@
         <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
         <item name="android:windowSoftInputMode">adjustResize</item>
     </style>
+    <!-- With a name, Android keeps the place in the list when new colors build the page again. -->
+    <item type="id" name="scroll"/>
     <color name="tape">#FFC21A</color>
 </resources>

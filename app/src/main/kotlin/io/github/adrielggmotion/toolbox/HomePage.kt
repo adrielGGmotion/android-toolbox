@@ -18,6 +18,7 @@ class HomePage(private val a: MainActivity) : Place {
     }
     override val view =
         ScrollView(a).apply {
+            id = R.id.scroll
             addView(body)
             clipToPadding = false
             isVerticalScrollBarEnabled = false

@@ -20,6 +20,7 @@ class AccessActivity : Screen() {
         page = SettingsPage(this)
         root.addView(
             ScrollView(this).apply {
+                id = R.id.scroll
                 addView(page.body)
                 isVerticalScrollBarEnabled = false
             },

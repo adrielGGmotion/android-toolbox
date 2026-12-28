@@ -18,6 +18,13 @@ abstract class Plug(val id: String) {
     /** Short state for the tile, like "90 Hz". */
     open fun status(): String = if (isOn()) "On" else "Off"
 
+    /**
+     * True when the phone can follow a finger on a slider. The others change once, when the finger
+     * lifts: one new color makes Android build its whole theme again, and it does so for each step.
+     */
+    open val follows: Boolean
+        get() = false
+
     /** Text to confirm before turning on, or null. */
     open val warning: String?
         get() = null
@@ -34,6 +41,9 @@ abstract class Plug(val id: String) {
 
 /** Lives only while the app holds it. */
 class HeldPlug(id: String, private val state: (Cfg) -> String = { "On" }) : Plug(id) {
+    override val follows
+        get() = true
+
     override fun plug() = if (isOn()) Held.refresh(id) else Held.turn(id, true)
 
     override fun unplug() = Held.turn(id, false)
@@ -48,6 +58,7 @@ class SettingPlug(
     id: String,
     private val state: (Cfg) -> String = { "On" },
     private val warn: String? = null,
+    override val follows: Boolean = false,
     private val set: SettingPlug.(Cfg) -> Res,
 ) : Plug(id) {
     override val warning
@@ -209,7 +220,7 @@ object Plugs {
                         "cmd display set-user-disabled-hdr-types $was",
                     )
                 },
-                SettingPlug("light", { c -> "${c.int("level", 40)}%" }) { c ->
+                SettingPlug("light", { c -> "${c.int("level", 40)}%" }, follows = true) { c ->
                     put("Automatic brightness", Sys.SYSTEM, "screen_brightness_mode", "0").then {
                         put(
                             "Brightness",
@@ -398,11 +409,21 @@ object Plugs {
                     { c -> paletteStyles.first { it.first == c.str("style", "VIBRANT") }.second },
                 ) { c ->
                     val hex = "%06X".format(c.int("seed", Color.rgb(255, 106, 0)) and 0xFFFFFF)
-                    val json =
+                    val look =
                         "{\"android.theme.customization.system_palette\":\"$hex\",\"android.theme.customization.accent_color\":\"$hex\"," +
                             "\"android.theme.customization.color_source\":\"preset\",\"android.theme.customization.theme_style\":\"${c.str("style", "VIBRANT")}\"," +
-                            "\"_applied_timestamp\":${System.currentTimeMillis()}}"
-                    put("Color palette", Sys.SECURE, "theme_customization_overlay_packages", json)
+                            "\"_applied_timestamp\":"
+                    val key = "theme_customization_overlay_packages"
+                    // The same colors again would only make Android build them twice.
+                    val same = isOn() && Sys.get(Sys.SECURE, key)?.startsWith(look) == true
+                    (if (same) Res.OK
+                        else
+                            put(
+                                "Color palette",
+                                Sys.SECURE,
+                                key,
+                                "$look${System.currentTimeMillis()}}",
+                            ))
                         .then {
                             if (c.int("contrast", 0) == 0) drop(Sys.SECURE, "contrast_level")
                             else

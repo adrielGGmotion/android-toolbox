@@ -29,6 +29,7 @@ class ToolsPage(
     private val scroll =
         Swipes(a) { by -> step(by) }
             .apply {
+                id = R.id.scroll
                 addView(body)
                 isVerticalScrollBarEnabled = false
                 isFillViewport = true

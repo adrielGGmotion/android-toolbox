@@ -29,6 +29,7 @@ class ToolActivity : Screen() {
         body = column { clipToPadding = false }
         val scroll =
             ScrollView(this).apply {
+                id = R.id.scroll
                 addView(body)
                 isFillViewport = true
                 isVerticalScrollBarEnabled = false
@@ -36,6 +37,8 @@ class ToolActivity : Screen() {
         root.addView(scroll, FrameLayout.LayoutParams(FILL, FILL))
         page = Page(this, tool, body)
         page.frame()
+        if (state == null)
+            body.arrive(1) // New colors build the page again, and then it's already there.
     }
 
     override fun onInsets() {
@@ -168,7 +171,6 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
             )
         ready = true
         tails.forEach { it() }
-        box.arrive(1)
     }
 
     /** "How it works" always comes last, wherever the page asked for it. */
@@ -264,10 +266,10 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
     }
 
     /** An option was changed: save it, and apply it at once if the tool is on. */
-    fun save(key: String, value: Any) {
+    fun save(key: String, value: Any, done: Boolean = true) {
         cfg.set(key, value)
         tool.plug?.let { p ->
-            if (tool.id !in Countdown.risky)
+            if (tool.id !in Countdown.risky && (done || p.follows))
                 latest.post { p.retune().let { if (!it.ok) Bus.report(it) } }
         }
         update()
@@ -375,7 +377,9 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
         mid: Int? = if (min < 0 && max > 0) 0 else null,
         format: (Int) -> String = { "$it%" },
     ) =
-        slider(label, min, max, cfg.int(key, def), step, format, mid) { v, _ -> save(key, v) }
+        slider(label, min, max, cfg.int(key, def), step, format, mid) { v, done ->
+                save(key, v, done)
+            }
             .also { s -> live { if (s.value != cfg.int(key, def)) s.set(cfg.int(key, def)) } }
 
     fun <T> chips(
@@ -707,18 +711,21 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
     fun mixer(key: String, def: Int) {
         val hsv = FloatArray(3)
         Color.colorToHSV(cfg.int(key, def), hsv)
-        fun put() = save(key, Color.HSVToColor(hsv))
+        fun put(done: Boolean) = save(key, Color.HSVToColor(hsv), done)
+        val picked = View(a)
+        option(a.column { addView(picked, LinearLayout.LayoutParams(FILL, dp(56))) })
+        live { picked.background = round(cfg.int(key, def), 16) }
         lateinit var s: SliderView
         val h =
-            slider("Hue", 0, 359, hsv[0].toInt(), 1, { "$it°" }) { v, _ ->
+            slider("Hue", 0, 359, hsv[0].toInt(), 1, { "$it°" }) { v, done ->
                 hsv[0] = v.toFloat()
                 s.invalidate()
-                put()
+                put(done)
             }
         s =
-            slider("Purity", 0, 100, (hsv[1] * 100).toInt()) { v, _ ->
+            slider("Purity", 0, 100, (hsv[1] * 100).toInt()) { v, done ->
                 hsv[1] = v / 100f
-                put()
+                put(done)
             }
         h.track = { Color.HSVToColor(floatArrayOf(it * 359, .85f, 1f)) }
         s.track = { Color.HSVToColor(floatArrayOf(hsv[0], it, 1f)) }

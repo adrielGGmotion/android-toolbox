@@ -463,16 +463,12 @@ fun Page.textSize() {
             )
     }
     slider("Size", 50, 250, cfg.int("scale", 100), 5) { v, done ->
-        cfg.set("scale", v)
-        update()
-        if (done) save("scale", v)
+        save("scale", v, done)
     }
     slider("Weight", 0, 300, cfg.int("weight", 0), 50, { if (it == 0) "Normal" else "+$it" }) {
         v,
         done ->
-        cfg.set("weight", v)
-        update()
-        if (done) save("weight", v)
+        save("weight", v, done)
     }
     note(
         "Settings stops around 200%. Weight makes all text thicker, and only shows with fonts that have more than one weight."

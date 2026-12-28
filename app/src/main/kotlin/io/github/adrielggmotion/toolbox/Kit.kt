@@ -692,6 +692,7 @@ class SliderView(
 ) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private var downX = 0f
+    private var from = 0
     private var dragging = false
     private var press = 0f
     private var pressing: ValueAnimator? = null
@@ -874,6 +875,7 @@ class SliderView(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = e.x
+                from = value
                 dragging = false
                 press(true)
             }
@@ -887,14 +889,26 @@ class SliderView(
             MotionEvent.ACTION_UP -> {
                 press(false)
                 go(e.x, true)
+                dragging = false
                 performClick()
             }
             MotionEvent.ACTION_CANCEL -> {
                 press(false)
-                if (dragging) moved(value, true)
+                letGo()
             }
         }
         return true
+    }
+
+    /** The finger is gone without lifting here, or the page is. What it chose still counts. */
+    private fun letGo() {
+        if (dragging && value != from) moved(value, true)
+        dragging = false
+    }
+
+    override fun onDetachedFromWindow() {
+        letGo()
+        super.onDetachedFromWindow()
     }
 
     private fun go(x: Float, done: Boolean) {
@@ -905,7 +919,8 @@ class SliderView(
             tick()
             if (!done) moved(value, false)
         }
-        if (done) moved(value, true)
+        // A touch that ends where it began has nothing to change.
+        if (done && value != from) moved(value, true)
         invalidate()
     }
 }

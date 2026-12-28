@@ -139,6 +139,7 @@ class MainActivity : Screen() {
         val page = SettingsPage(this@MainActivity)
         override val view =
             ScrollView(this@MainActivity).apply {
+                id = R.id.scroll
                 addView(page.body)
                 isVerticalScrollBarEnabled = false
             }
