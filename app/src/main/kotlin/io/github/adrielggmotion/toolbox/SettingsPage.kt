@@ -1,6 +1,8 @@
 package io.github.adrielggmotion.toolbox
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -47,9 +49,9 @@ class SettingsPage(private val a: Screen) {
         credits()
     }
 
-    /** What this is, and what it doesn't have. */
+    /** What this is, and the pages about it. */
     private fun about(): Cards {
-        fun not(icon: Int, label: String) =
+        fun tile(icon: Int, label: String, says: String, act: () -> Unit) =
             Piece(
                 a.column {
                     gravity = Gravity.CENTER
@@ -57,16 +59,56 @@ class SettingsPage(private val a: Screen) {
                     minimumHeight = dp(92)
                     addView(a.icon(icon, c.onThird))
                     wide(a.text(label, 15, 600, c.onThird).apply { gravity = Gravity.CENTER }, 6)
+                    contentDescription = says
+                    role("android.widget.Button")
+                    setOnClickListener { act() }
                 },
                 Colors.mix(c.third, c.bg, if (c.dark) .45f else .5f),
+                c.onThird,
             )
         return Cards(a)
             .line(Piece(ToolsArt(a), c.third, c.onThird))
             .line(
-                not(R.drawable.ic_signal_disconnected, "No internet"),
-                not(R.drawable.ic_visibility_off, "No trackers"),
-                not(R.drawable.ic_do_not_disturb_on, "No ads"),
+                tile(
+                    R.drawable.ic_info,
+                    "App info",
+                    "App info, opens Android's page for this app",
+                ) {
+                    a.open(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${a.packageName}"),
+                        )
+                    )
+                },
+                tile(
+                    R.drawable.ic_mobile_code,
+                    "GitHub",
+                    "Source code on GitHub, opens in the browser",
+                ) {
+                    a.open(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(Links.SOURCE)),
+                        "This phone has no browser to open it with.",
+                    )
+                },
+                tile(
+                    R.drawable.ic_content_copy,
+                    "Version ${BuildInfo.NAME}",
+                    "Version ${BuildInfo.NAME}, copies it with your phone's model",
+                ) {
+                    copyVersion()
+                },
             )
+    }
+
+    /** What a bug report needs first. */
+    private fun copyVersion() = Work.io {
+        val s = "Android Toolbox ${BuildInfo.NAME} (${BuildInfo.CODE})\n${ColorSets.phone()}"
+        Work.ui {
+            a.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("Android Toolbox", s))
+            if (Build.VERSION.SDK_INT < 33) a.say("Copied")
+        }
     }
 
     fun access() {
@@ -125,7 +167,7 @@ class SettingsPage(private val a: Screen) {
                 group.line(
                     press("Get Shizuku", R.drawable.ic_download) {
                         a.open(
-                            Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app")),
+                            Intent(Intent.ACTION_VIEW, Uri.parse(Links.SHIZUKU)),
                             "This phone has no browser to open it with.",
                         )
                     }
@@ -554,12 +596,6 @@ class SettingsPage(private val a: Screen) {
                     )
                 ),
             12,
-        )
-        body.wide(
-            a.text("Android Toolbox ${BuildInfo.NAME}", 14, 500, c.soft).apply {
-                gravity = Gravity.CENTER
-            },
-            20,
         )
     }
 

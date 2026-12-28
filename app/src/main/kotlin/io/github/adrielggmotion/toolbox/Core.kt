@@ -187,8 +187,17 @@ fun q(s: String) = "'" + s.replace("'", "'\\''") + "'"
 
 fun Float.trim(): String = if (this == toInt().toFloat()) toInt().toString() else toString().take(4)
 
-/** Keep these two the same as in build.gradle.kts and tools/build.sh. */
+/** The version of this build, as Android has it. */
 object BuildInfo {
-    const val NAME = "1.15"
-    const val CODE = 17
+    private val info by lazy { app.packageManager.getPackageInfo(app.packageName, 0) }
+    val NAME: String by lazy { info.versionName ?: "?" }
+    val CODE: Int by lazy { info.longVersionCode.toInt() }
+}
+
+/** The pages on the web that the app can open. */
+object Links {
+    const val PROFILE = "https://github.com/adrielGGmotion"
+    const val SPONSORS = "https://github.com/sponsors/adrielGGmotion"
+    const val SOURCE = "https://github.com/adrielGGmotion/android-toolbox"
+    const val SHIZUKU = "https://shizuku.rikka.app"
 }

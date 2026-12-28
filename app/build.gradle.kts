@@ -11,9 +11,9 @@ android {
         applicationId = "io.github.adrielggmotion.toolbox"
         minSdk = 31
         targetSdk = 36
-        // Keep in step with BuildInfo in Core.kt and with tools/build.sh.
-        versionCode = 17
-        versionName = "1.15"
+        // Keep in step with tools/build.sh.
+        versionCode = 18
+        versionName = "1.16"
     }
 
     signingConfigs {

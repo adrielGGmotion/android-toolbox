@@ -181,7 +181,7 @@ class ToolsArt(a: Screen) : LinearLayout(a) {
         addView(a.text("Android Toolbox", 32, 800, c.onThird).apply { letterSpacing = -.02f })
         addView(
             a.text(
-                    "${Toolbox.tools.size} small tools for your phone, in one box. No root needed.",
+                    "${Toolbox.tools.size} small tools for your phone, in one box. No root, no internet, no ads and no trackers.",
                     17,
                     500,
                     c.onThird,
