@@ -31,7 +31,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::There is no signing key. See Releases in the README."; exit 1
+            echo "::error::There is no signing key. See docs/building.md."; exit 1
           fi
           base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/release.keystore"
 
