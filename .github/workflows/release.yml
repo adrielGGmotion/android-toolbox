@@ -4,7 +4,7 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: ["test/release-workflow"]
 
 permissions:
   contents: write
@@ -13,7 +13,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: v1.18-test1
     steps:
       - uses: actions/checkout@v7
 
@@ -26,9 +26,14 @@ jobs:
           esac
           echo "APK=android-toolbox-${TAG#v}.apk" >> "$GITHUB_ENV"
 
+      - name: Make a throwaway key
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -alias test -keyalg RSA -keysize 4096 -validity 30 -storepass throwaway -keypass throwaway -dname CN=Test
+          { echo "K_KEY=$(base64 -w0 "$RUNNER_TEMP/t.jks")"; echo K_ALIAS=test; echo K_PASS=throwaway; } >> "$GITHUB_ENV"
+
       - name: Get the signing key
         env:
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY: ${{ env.K_KEY }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
             echo "::error::There is no signing key. See Releases in the README."; exit 1
@@ -44,9 +49,9 @@ jobs:
       - name: Build and sign
         env:
           SIGNING_KEY_FILE: ${{ runner.temp }}/release.keystore
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ env.K_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ env.K_PASS }}
+          SIGNING_STORE_PASSWORD: ${{ env.K_PASS }}
         run: ./gradlew assembleRelease --stacktrace
 
       - name: Check the signature
@@ -60,8 +65,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" "$APK" "$APK.sha256" --draft --verify-tag \
+          gh release create "$TAG" "$APK" "$APK.sha256" --draft \
             --title "Android Toolbox ${TAG#v}" --notes "Built from $GITHUB_SHA."
+
+      - name: Look at the draft, then delete it
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$TAG" --json isDraft,name,tagName,body,assets --jq '{isDraft,name,tagName,body,assets:[.assets[]|{name,size}]}'
+          gh release delete "$TAG" --yes
+          echo "releases left: $(gh release list --json name --jq length)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-test
+          path: android-toolbox-*
+          retention-days: 1
 
       - name: Remove the signing key
         if: always()
