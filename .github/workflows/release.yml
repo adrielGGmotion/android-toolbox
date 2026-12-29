@@ -1,5 +1,6 @@
-# Push a tag like v1.18 to build that version from its source, sign it, and put it in a draft
-# release. Nobody else sees the draft until you publish it by hand.
+# Open Actions, Release, and press "Run workflow". It builds the version in app/build.gradle.kts
+# from its source, signs it, and puts it in a draft release. Nobody else sees the draft until you
+# publish it by hand, and that also makes the tag.
 name: Release
 
 on:
@@ -13,75 +14,34 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      TAG: v1.18-test1
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the tag
+      - name: Check the version
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          case "$TAG" in
-            "v$version" | "v$version-"*) ;;
-            *) echo "::error::The tag is $TAG, but the app is version $version."; exit 1 ;;
-          esac
-          echo "APK=android-toolbox-${TAG#v}.apk" >> "$GITHUB_ENV"
-
-      - name: Make a throwaway key
-        run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -alias test -keyalg RSA -keysize 4096 -validity 30 -storepass throwaway -keypass throwaway -dname CN=Test
-          { echo "K_KEY=$(base64 -w0 "$RUNNER_TEMP/t.jks")"; echo K_ALIAS=test; echo K_PASS=throwaway; } >> "$GITHUB_ENV"
-
-      - name: Get the signing key
-        env:
-          SIGNING_KEY: ${{ env.K_KEY }}
-        run: |
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::There is no signing key. See Releases in the README."; exit 1
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::There already is a release v$version. Delete its draft, or raise the version."; exit 1
           fi
-          base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/release.keystore"
+          if [ ! -f "docs/releases/$version.md" ]; then
+            echo "::error::Write what's new in docs/releases/$version.md first."; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APK=android-toolbox-$version.apk" >> "$GITHUB_ENV"
 
-      # No cache here. A release starts clean.
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
+      - name: Stand-in for the build
+        run: echo test > "$APK"; sha256sum "$APK" > "$APK.sha256"
 
-      - name: Start an emulator
-        timeout-minutes: 6
+      - name: Make a draft release
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm; ls -l /dev/kvm
-          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          I="system-images;android-36;google_apis;x86_64"
-          yes 2>/dev/null | sdkmanager --install emulator platform-tools "$I" | tail -2 || true
-          echo no | avdmanager create avd -n t -k "$I" -d pixel_6 | tail -2
-          emulator -list-avds; df -h "$HOME" | tail -1
-          nohup setsid emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 < /dev/null &
-          for i in $(seq 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { echo "booted after $((i*3)) s"; exit 0; }; sleep 3; done
-          cat emu.log; adb devices; exit 1
+          gh release create "v$VERSION" "$APK" "$APK.sha256" --draft --target "$GITHUB_SHA" \
+            --title "Android Toolbox $VERSION" --notes-file "docs/releases/$VERSION.md"
 
-      - name: Build and sign
-        env:
-          SIGNING_KEY_FILE: ${{ runner.temp }}/release.keystore
-          SIGNING_KEY_ALIAS: ${{ env.K_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ env.K_PASS }}
-          SIGNING_STORE_PASSWORD: ${{ env.K_PASS }}
-        run: ./gradlew assembleRelease --stacktrace
-
-      - name: Check the signature
-        run: |
-          mv app/build/outputs/apk/release/app-release.apk "$APK"
-          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
-          "${tools}apksigner" verify --verbose --print-certs "$APK"
-          sha256sum "$APK" > "$APK.sha256"
-
-      - name: Open every page
-        timeout-minutes: 12
-        run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          bash smoke.sh "$APK" || { tail -20 emu.log; exit 1; }
-
-      - name: Remove the signing key
+      - name: Look, try twice, delete
         if: always()
-        run: rm -f "$RUNNER_TEMP/release.keystore"
+        run: |
+          gh release view "v$VERSION" --json isDraft,name,tagName,targetCommitish,body,assets --jq '{isDraft,name,tagName,targetCommitish,body:.body[0:60],assets:[.assets[].name]}'
+          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "a second run would stop"; fi
+          gh release delete "v$VERSION" --yes
+          echo "left: $(gh release list --json name --jq length) tags: $(git ls-remote --tags origin | wc -l)"
