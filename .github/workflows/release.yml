@@ -1,10 +1,10 @@
-# Push a tag like v1.18 to build that version from its source, sign it, and put it in a draft
-# release. Nobody else sees the draft until you publish it by hand.
+# Open Actions, Release, and press "Run workflow". It builds the version in app/build.gradle.kts
+# from its source, signs it, and puts it in a draft release. Nobody else sees the draft until you
+# publish it by hand, and that also makes the tag.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,18 +13,21 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check the tag
+      - name: Check the version
         run: |
           version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          case "$TAG" in
-            "v$version" | "v$version-"*) ;;
-            *) echo "::error::The tag is $TAG, but the app is version $version."; exit 1 ;;
-          esac
-          echo "APK=android-toolbox-${TAG#v}.apk" >> "$GITHUB_ENV"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::error::There already is a release v$version. Delete its draft, or raise the version."; exit 1
+          fi
+          if [ ! -f "docs/releases/$version.md" ]; then
+            echo "::error::Write what's new in docs/releases/$version.md first."; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APK=android-toolbox-$version.apk" >> "$GITHUB_ENV"
 
       - name: Get the signing key
         env:
@@ -57,11 +60,9 @@ jobs:
           sha256sum "$APK" > "$APK.sha256"
 
       - name: Make a draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$TAG" "$APK" "$APK.sha256" --draft --verify-tag \
-            --title "Android Toolbox ${TAG#v}" --notes "Built from $GITHUB_SHA."
+          gh release create "v$VERSION" "$APK" "$APK.sha256" --draft --target "$GITHUB_SHA" \
+            --title "Android Toolbox $VERSION" --notes-file "docs/releases/$VERSION.md"
 
       - name: Remove the signing key
         if: always()
