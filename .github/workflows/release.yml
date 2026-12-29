@@ -61,27 +61,21 @@ jobs:
           "${tools}apksigner" verify --verbose --print-certs "$APK"
           sha256sum "$APK" > "$APK.sha256"
 
-      - name: Make a draft release
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Start an emulator
         run: |
-          gh release create "$TAG" "$APK" "$APK.sha256" --draft \
-            --title "Android Toolbox ${TAG#v}" --notes "Built from $GITHUB_SHA."
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$PATH"
+          I="system-images;android-36;google_apis;x86_64"
+          yes | sdkmanager --install emulator "$I" > /dev/null
+          echo no | avdmanager create avd -n t -k "$I" -d pixel_6
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
 
-      - name: Look at the draft, then delete it
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Open every page
+        timeout-minutes: 20
         run: |
-          gh release view "$TAG" --json isDraft,name,tagName,body,assets --jq '{isDraft,name,tagName,body,assets:[.assets[]|{name,size}]}'
-          gh release delete "$TAG" --yes
-          echo "releases left: $(gh release list --json name --jq length)"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-test
-          path: android-toolbox-*
-          retention-days: 1
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          bash smoke.sh "$APK" || { tail -20 emu.log; exit 1; }
 
       - name: Remove the signing key
         if: always()
