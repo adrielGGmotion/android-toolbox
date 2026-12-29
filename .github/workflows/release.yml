@@ -1,0 +1,68 @@
+# Push a tag like v1.18 to build that version from its source, sign it, and put it in a draft
+# release. Nobody else sees the draft until you publish it by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the tag
+        run: |
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          case "$TAG" in
+            "v$version" | "v$version-"*) ;;
+            *) echo "::error::The tag is $TAG, but the app is version $version."; exit 1 ;;
+          esac
+          echo "APK=android-toolbox-${TAG#v}.apk" >> "$GITHUB_ENV"
+
+      - name: Get the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::There is no signing key. See Releases in the README."; exit 1
+          fi
+          base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/release.keystore"
+
+      # No cache here. A release starts clean.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build and sign
+        env:
+          SIGNING_KEY_FILE: ${{ runner.temp }}/release.keystore
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: ./gradlew assembleRelease --stacktrace
+
+      - name: Check the signature
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk "$APK"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${tools}apksigner" verify --verbose --print-certs "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+
+      - name: Make a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" "$APK" "$APK.sha256" --draft --verify-tag \
+            --title "Android Toolbox ${TAG#v}" --notes "Built from $GITHUB_SHA."
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"

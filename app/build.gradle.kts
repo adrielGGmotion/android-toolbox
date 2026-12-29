@@ -28,6 +28,15 @@ android {
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
             }
+        // Only the release workflow sets these. Without them, a release build stays unsigned.
+        val file = System.getenv("SIGNING_KEY_FILE")
+        if (!file.isNullOrEmpty())
+            create("release") {
+                storeFile = File(file)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
     }
 
     buildTypes {
@@ -35,6 +44,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
