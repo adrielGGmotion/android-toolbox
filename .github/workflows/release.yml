@@ -1,47 +1,53 @@
-# Open Actions, Release, and press "Run workflow". It builds the version in app/build.gradle.kts
-# from its source, signs it, and puts it in a draft release. Nobody else sees the draft until you
-# publish it by hand, and that also makes the tag.
 name: Release
-
 on:
   push:
     branches: ["test/release-workflow"]
-
 permissions:
-  contents: write
-
+  contents: read
 jobs:
-  release:
+  photo:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Check the version
+      - run: |
+          sha256sum app/src/main/res/drawable-nodpi/me.jpg; echo old > app/src/main/res/drawable-nodpi/me.jpg
+      # The app has no internet permission, so its "Made by" photo is refreshed here.
+      - name: Get my newest GitHub photo
         run: |
-          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
-          if gh release view "v$version" > /dev/null 2>&1; then
-            echo "::error::There already is a release v$version. Delete its draft, or raise the version."; exit 1
+          me=app/src/main/res/drawable-nodpi/me.jpg
+          if curl -fsSL --max-time 30 --retry 2 -o "$RUNNER_TEMP/me" "https://github.com/adrielGGmotion.png?size=460" \
+            && file --brief --mime-type "$RUNNER_TEMP/me" | grep -qE '^image/(jpeg|png)$'; then
+            mv "$RUNNER_TEMP/me" "$me"
+          else
+            echo "::warning::GitHub didn't give the photo, so the one in the source is used."
           fi
-          if [ ! -f "docs/releases/$version.md" ]; then
-            echo "::error::Write what's new in docs/releases/$version.md first."; exit 1
+          sha256sum "$me"
+
+      - name: It must be a picture now
+        run: file app/src/main/res/drawable-nodpi/me.jpg | tee /dev/stderr | grep -q "image data"
+      - run: git checkout app/src/main/res/drawable-nodpi/me.jpg
+      # The app has no internet permission, so its "Made by" photo is refreshed here.
+      - name: Broken address, get my newest GitHub photo
+        run: |
+          me=app/src/main/res/drawable-nodpi/me.jpg
+          if curl -fsSL --max-time 30 --retry 2 -o "$RUNNER_TEMP/me" "https://github.com/adrielGGmotion/nothing-here-404.png" \
+            && file --brief --mime-type "$RUNNER_TEMP/me" | grep -qE '^image/(jpeg|png)$'; then
+            mv "$RUNNER_TEMP/me" "$me"
+          else
+            echo "::warning::GitHub didn't give the photo, so the one in the source is used."
           fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "APK=android-toolbox-$version.apk" >> "$GITHUB_ENV"
+          sha256sum "$me"
 
-      - name: Stand-in for the build
-        run: echo test > "$APK"; sha256sum "$APK" > "$APK.sha256"
-
-      - name: Make a draft release
-        run: |
-          gh release create "v$VERSION" "$APK" "$APK.sha256" --draft --target "$GITHUB_SHA" \
-            --title "Android Toolbox $VERSION" --notes-file "docs/releases/$VERSION.md"
-
-      - name: Look, try twice, delete
-        if: always()
-        run: |
-          gh release view "v$VERSION" --json isDraft,name,tagName,targetCommitish,body,assets --jq '{isDraft,name,tagName,targetCommitish,body:.body[0:60],assets:[.assets[].name]}'
-          if gh release view "v$VERSION" > /dev/null 2>&1; then echo "a second run would stop"; fi
-          gh release delete "v$VERSION" --yes
-          echo "left: $(gh release list --json name --jq length) tags: $(git ls-remote --tags origin | wc -l)"
+      - name: It must still be the one in the source
+        run: git diff --exit-code --stat && echo KEPT
+  png:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          python3 -m pip -q install pillow --break-system-packages
+          python3 -c "from PIL import Image; p='app/src/main/res/drawable-nodpi/me.jpg'; Image.open(p).save('/tmp/m.png'); import shutil; shutil.copy('/tmp/m.png', p)"
+          file app/src/main/res/drawable-nodpi/me.jpg
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 17}
+      - run: ./gradlew assembleRelease && echo BUILT-WITH-PNG
