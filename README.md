@@ -37,10 +37,12 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 
 ## All 134
 
+Open one to see its tools.
+
 </div>
 
 <details>
-<summary><b>Screen</b>, 33 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/screen-dark.svg"><img src="docs/tools/screen.svg" width="95%" align="middle" alt="Screen, 33 tools"></picture></summary>
 
 **Filters**
 
@@ -96,7 +98,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Look and feel</b>, 14 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/look-dark.svg"><img src="docs/tools/look.svg" width="95%" align="middle" alt="Look and feel, 14 tools"></picture></summary>
 
 **Colors and theme**
 
@@ -124,7 +126,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Apps</b>, 22 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/apps-dark.svg"><img src="docs/tools/apps.svg" width="95%" align="middle" alt="Apps, 22 tools"></picture></summary>
 
 **Keep them in check**
 
@@ -166,7 +168,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Power</b>, 11 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/power-dark.svg"><img src="docs/tools/power.svg" width="95%" align="middle" alt="Power, 11 tools"></picture></summary>
 
 **Battery**
 
@@ -188,7 +190,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Network</b>, 13 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/network-dark.svg"><img src="docs/tools/network.svg" width="95%" align="middle" alt="Network, 13 tools"></picture></summary>
 
 **Privacy**
 
@@ -215,7 +217,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Sound and light</b>, 12 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/sound-dark.svg"><img src="docs/tools/sound.svg" width="95%" align="middle" alt="Sound and light, 12 tools"></picture></summary>
 
 **Listen**
 
@@ -241,7 +243,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Tricks</b>, 18 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/tricks-dark.svg"><img src="docs/tools/tricks.svg" width="95%" align="middle" alt="Tricks, 18 tools"></picture></summary>
 
 **Shortcuts and automation**
 
@@ -273,7 +275,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 </details>
 
 <details>
-<summary><b>Tinkering</b>, 11 tools</summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/tinkering-dark.svg"><img src="docs/tools/tinkering.svg" width="95%" align="middle" alt="Tinkering, 11 tools"></picture></summary>
 
 **Settings**
 

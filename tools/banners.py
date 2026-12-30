@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Draws the pictures of the tool list in the README, from the app's own names, icons, plugs and font.
+Run it after adding or moving a tool. Needs fontTools."""
+import math
+import os
+import re
+
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)) + "/..")
+APP = "app/src/main/"
+OUT = "docs/tools/"
+W, H = 1640, 250
+HUES = dict(SCREEN=25, LOOK=305, APPS=0, POWER=145, NETWORK=250, SOUND=60, TRICKS=100, TINKER=195)
+
+
+def color(light, strength, hue):
+    """OKLCH to hex."""
+    a, b = strength * math.cos(math.radians(hue)), strength * math.sin(math.radians(hue))
+    l = (light + 0.3963377774 * a + 0.2158037573 * b) ** 3
+    m = (light - 0.1055613458 * a - 0.0638541728 * b) ** 3
+    s = (light - 0.0894841775 * a - 1.2914855480 * b) ** 3
+    rgb = (
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+    )
+    curve = lambda x: 12.92 * x if x <= 0.0031308 else 1.055 * x ** (1 / 2.4) - 0.055
+    return "#" + "".join(f"{round(255 * min(1, max(0, curve(max(0, x))))):02x}" for x in rgb)
+
+
+def words(font, text, x, y, size, spacing=0.0):
+    """Text as shapes, because GitHub doesn't have the font. Also says where it ends."""
+    glyphs, names, scale = font.getGlyphSet(), font.getBestCmap(), size / font["head"].unitsPerEm
+    out = []
+    for letter in text:
+        glyph = glyphs[names[ord(letter)]]
+        pen = SVGPathPen(glyphs, lambda v: f"{v:.0f}")
+        glyph.draw(pen)
+        out.append(f'<path transform="translate({x:.1f} {y}) scale({scale:.4f} {-scale:.4f})" d="{pen.getCommands()}"/>')
+        x += glyph.width * scale + spacing * size
+    return "".join(out), x
+
+
+def socket(x, y, w, h, corner):
+    """The app's six sided socket, with round corners."""
+    nose = min(h * 0.30, w * 0.24)
+    left, right, top, bottom = x - w / 2, x + w / 2, y - h / 2, y + h / 2
+    points = [(left, y), (left + nose, top), (right - nose, top), (right, y), (right - nose, bottom), (left + nose, bottom)]
+    path = ""
+    for i, (px, py) in enumerate(points):
+        (ax, ay), (bx, by) = points[i - 1], points[(i + 1) % 6]
+        da, db = math.hypot(ax - px, ay - py), math.hypot(bx - px, by - py)
+        start = px + (ax - px) * corner / da, py + (ay - py) * corner / da
+        end = px + (bx - px) * corner / db, py + (by - py) * corner / db
+        path += f"{'L' if path else 'M'}{start[0]:.1f} {start[1]:.1f}Q{px:.1f} {py:.1f} {end[0]:.1f} {end[1]:.1f}"
+    return path + "Z"
+
+
+def icon(name, x, y, size, fill, extra=""):
+    xml = open(f"{APP}res/drawable/{name}.xml").read()
+    box = float(re.search(r'viewportWidth="([\d.]+)"', xml)[1])
+    down = float((re.search(r'translateY="([\d.]+)"', xml) or [0, 0])[1])
+    path = " ".join(re.findall(r'pathData="([^"]+)"', xml))
+    k = size / box
+    return f'<path fill="{fill}"{extra} transform="translate({x - size / 2:.1f} {y - size / 2 + down * k:.1f}) scale({k:.4f})" d="{path}"/>'
+
+
+def paints(hue, dark):
+    """Lightness and strength of every part, in GitHub's light and dark look."""
+    parts = dict(
+        back=(0.90, 0.062, 0.275, 0.045),
+        plate=(0.965, 0.022, 0.36, 0.06),
+        cable=(0.62, 0.115, 0.60, 0.10),
+        plug=(0.46, 0.135, 0.83, 0.095),
+        sign=(1, 0, 0.25, 0.06),
+        title=(0.27, 0.07, 0.95, 0.025),
+        count=(0.46, 0.135, 0.83, 0.095),
+        cell=(0.845, 0.085, 0.345, 0.06),
+        tool=(0.56, 0.12, 0.70, 0.10),
+    )
+    return {k: color(*(v[2:] if dark else v[:2]), hue) for k, v in parts.items()}
+
+
+def banner(key, title, own, icons, bold, medium, dark):
+    c = paints(HUES[key], dark)
+    name, end = words(bold, title, 392, H / 2 + 8, 84, -0.022)
+    count, _ = words(medium, f"{len(icons)} tools", 394, H / 2 + 70, 46)
+    mid, x = H / 2, 226
+    out = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">',
+        f'<clipPath id="c"><rect width="{W}" height="{H}" rx="56"/></clipPath><g clip-path="url(#c)">',
+        f'<rect width="{W}" height="{H}" fill="{c["back"]}"/>',
+    ]
+    # The tools of the group as small sockets, like on the app's own card. They fade toward the name.
+    w, h, gap = 118, 104, 11
+    n = 0
+    for col in range(9):
+        for row in range(-1, 3):
+            cx = W - 76 - col * (w * 0.75 + gap * 0.87)
+            cy = mid + (row - (0.5 if col % 2 else 0)) * (h + gap)
+            if cx - w / 2 < end + 30 or not -h / 2 < cy < H + h / 2:
+                continue
+            see = min(1, 1.2 - col * 0.13)
+            out.append(f'<path fill="{c["cell"]}" opacity="{see:.2f}" d="{socket(cx, cy, w, h, 20)}"/>')
+            out.append(icon(icons[n % len(icons)], cx, cy, 52, c["tool"], f' opacity="{see:.2f}"'))
+            n += 1
+    # The plug in its plate, and the cable that comes in from the edge.
+    out += [
+        f'<rect x="{x - 112}" y="{mid - 90}" width="224" height="188" rx="46" opacity=".12"/>',
+        f'<rect x="{x - 112}" y="{mid - 98}" width="224" height="188" rx="46" fill="{c["plate"]}"/>',
+        f'<path d="M-20 {H * 0.86}C60 {H * 0.9} 70 {mid} {x - 60} {mid - 4}" fill="none" stroke="{c["cable"]}" stroke-width="20"/>',
+        f'<path fill="{c["plug"]}" d="{socket(x, mid - 4, 170, 142, 26)}"/>',
+        icon(own, x, mid - 4, 78, c["sign"]),
+        f'<g fill="{c["title"]}">{name}</g><g fill="{c["count"]}">{count}</g>',
+        "</g></svg>",
+    ]
+    file = title.split()[0].lower() + ("-dark" if dark else "")
+    open(f"{OUT}{file}.svg", "w").write("\n".join(out) + "\n")
+
+
+source = open(APP + "kotlin/io/github/adrielggmotion/toolbox/Toolbox.kt").read()
+quoted = r'"(?:[^"\\]|\\.)*"'
+tools = dict(re.findall(rf'Tool\(\s*"(\w+)",\s*Group\.\w+,\s*{quoted},\s*{quoted},\s*R\.drawable\.(\w+)', source))
+groups = re.findall(r'^    (\w+)\("([^"]+)", R\.drawable\.(\w+)\)', source, re.M)[: len(HUES)]
+shelves = re.findall(r'Shelf\(\s*Group\.(\w+),\s*"[^"]+",\s*"([^"]+)"', source)
+fonts = [instantiateVariableFont(TTFont(APP + "assets/fonts/gabarito.ttf"), {"wght": w}) for w in (800, 600)]
+os.makedirs(OUT, exist_ok=True)
+for key, title, own in groups:
+    icons = [tools[i] for g, ids in shelves if g == key for i in ids.split()]
+    for dark in (False, True):
+        banner(key, title, own, icons, *fonts, dark)
+    print(f"{title}: {len(icons)} tools")
