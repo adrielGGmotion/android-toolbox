@@ -44,10 +44,16 @@ jobs:
       - name: Get the signing key
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
         run: |
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "::error::There is no signing key. See docs/building.md."; exit 1
-          fi
+          for name in SIGNING_KEY SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing. See docs/building.md."; missing=1
+            fi
+          done
+          [ -z "$missing" ] || exit 1
           base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/release.keystore"
 
       # No cache here. A release starts clean.
