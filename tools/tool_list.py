@@ -121,18 +121,18 @@ def banner(key, title, own, icons, bold, medium, dark):
 
 
 def badge(key, name):
-    """The icon of a tool in a socket. The empty part keeps the words away from it."""
+    """The icon of a tool in a socket."""
     file = f"icons/{key.lower()}-{name[3:]}.svg"
     if not os.path.exists(OUT + file):
         shape = f'<path fill="{color(0.55, 0.13, HUES[key])}" d="{socket(42, 38, 84, 74, 14)}"/>'
         with open(OUT + file, "w") as out:
-            out.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 76">{shape}{icon(name, 42, 38, 44, "#fff")}</svg>\n')
+            out.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 84 76">{shape}{icon(name, 42, 38, 44, "#fff")}</svg>\n')
     return OUT + file
 
 
 def image(src, width, alt="", more=""):
     """In a <picture>, because GitHub makes a link of any other image."""
-    return f'<picture>{more}<img src="{src}" width="{width}" align="{"left" if more == "" and not alt else "middle"}" alt="{alt}"></picture>'
+    return f'<picture>{more}<img src="{src}" width="{width}" align="middle" alt="{alt}"></picture>'
 
 
 def listing(key, title, shelves, tools):
@@ -143,10 +143,10 @@ def listing(key, title, shelves, tools):
     out = ["<details>", f"<summary>{image(file + '.svg', '95%', f'{title}, {count} tools', dark)}</summary>", "<br>", "<table>"]
     for name, ids in shelves:
         # The line is as wide as the page, so the table is too, and it still fits a phone.
-        out.append(f'<tr><th colspan="2" align="left"><picture><img src="{OUT}icons/{key.lower()}.svg" width="800" alt=""></picture><br>{name}</th></tr>')
-        cells = [f'<td>{image(badge(key, tools[i][2]), 46)}<b>{tools[i][0]}</b><br><sub>{tools[i][1]}</sub></td>' for i in ids]
+        out.append(f'<tr><th colspan="4" align="left"><picture><img src="{OUT}icons/{key.lower()}.svg" width="800" alt=""></picture><br>{name}</th></tr>')
+        cells = [f'<td width="62">{image(badge(key, tools[i][2]), 36)}</td><td><b>{tools[i][0]}</b><br><sub>{tools[i][1]}</sub></td>' for i in ids]
         for i in range(0, len(cells), 2):
-            out.append("<tr>" + "".join(cells[i : i + 2]) + "<td></td>" * (len(cells[i : i + 2]) % 2) + "</tr>")
+            out.append("<tr>" + "".join(cells[i : i + 2]) + "<td></td><td></td>" * (len(cells[i : i + 2]) % 2) + "</tr>")
     with open(f"{OUT}icons/{key.lower()}.svg", "w") as line:
         line.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 4"><rect width="800" height="4" rx="2" fill="{color(0.55, 0.13, HUES[key])}"/></svg>\n')
     return "\n".join(out + ["</table>", "</details>"]) + "\n\n"
