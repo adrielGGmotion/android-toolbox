@@ -1,0 +1,44 @@
+name: Something doesn't work
+description: A tool does nothing, does the wrong thing, or crashes.
+labels: [bug]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Which tool?
+      placeholder: Red lamp
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Say what you did, what you saw, and what should have happened. A picture or a video helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Your phone
+      description: In the app, open **Settings** and tap **Version**. It copies the lines to paste here.
+      placeholder: |
+        Android Toolbox 1.0.0 (21)
+        Android 16, Pixel 8
+    validations:
+      required: true
+  - type: dropdown
+    id: shizuku
+    attributes:
+      label: Is Shizuku running?
+      options:
+        - "Yes"
+        - "No"
+        - I don't know
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      description: Mostly for filters. Search for **Filter check** in the app, tap **Check this phone**, then **Copy the report**. It's about the phone, not about you.
+      render: text

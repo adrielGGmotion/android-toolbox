@@ -1,0 +1,21 @@
+name: An idea
+description: A new tool, or something a tool could do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it do?
+    validations:
+      required: true
+  - type: textarea
+    id: when
+    attributes:
+      label: When would you use it?
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: Do you know how it could work?
+      description: An adb command, a hidden setting, or an app that does it. Leave it empty if you don't know.
