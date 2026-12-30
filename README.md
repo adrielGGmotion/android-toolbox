@@ -342,4 +342,4 @@ Copyright (C) 2026 Adriel ([adrielGGmotion](https://github.com/adrielGGmotion))
 
 Android Toolbox is free software under the [GNU General Public License, version 3](LICENSE). You may use, study, change and share it. If you share a changed version, share its source under the same license. It comes with no warranty.
 
-The photo on the "Made by" card (`me.jpg`) is not part of that. Use your own picture in your version. The parts under Thanks keep their own licenses, and the GitHub mark belongs to GitHub.
+My photo on the "Made by" card is not part of that. Each release takes my newest one from GitHub. If you make your own version, use your own picture (`me.jpg`). The parts under Thanks keep their own licenses, and the GitHub mark belongs to GitHub.

@@ -29,6 +29,18 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "APK=android-toolbox-$version.apk" >> "$GITHUB_ENV"
 
+      # The app has no internet permission, so its "Made by" photo is refreshed here.
+      - name: Get my newest GitHub photo
+        run: |
+          me=app/src/main/res/drawable-nodpi/me.jpg
+          if curl -fsSL --max-time 30 --retry 2 -o "$RUNNER_TEMP/me" "https://github.com/adrielGGmotion.png?size=460" \
+            && file --brief --mime-type "$RUNNER_TEMP/me" | grep -qE '^image/(jpeg|png)$'; then
+            mv "$RUNNER_TEMP/me" "$me"
+          else
+            echo "::warning::GitHub didn't give the photo, so the one in the source is used."
+          fi
+          sha256sum "$me"
+
       - name: Get the signing key
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}

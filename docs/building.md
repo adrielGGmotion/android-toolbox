@@ -18,7 +18,7 @@ GitHub builds every push. For a release:
 2. Write what's new in `docs/releases/`, in a file named like the version.
 3. On GitHub, open **Actions**, **Release**, and press **Run workflow**.
 
-It builds the app from its source, signs it, and puts the APK and its SHA-256 in a draft release. The draft stays hidden until someone publishes it, and publishing makes the tag.
+It takes my newest GitHub photo for the "Made by" card, builds the app from its source, signs it, and puts the APK and its SHA-256 in a draft release. The draft stays hidden until someone publishes it, and publishing makes the tag.
 
 It needs four repository secrets:
 
