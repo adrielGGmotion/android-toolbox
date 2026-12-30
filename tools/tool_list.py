@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Draws the pictures of the tool list in the README, from the app's own names, icons, plugs and font.
-Run it after adding or moving a tool. Needs fontTools."""
+"""Writes the tool list in the README and draws its pictures, from the app's own names, icons, plugs and font.
+Run it after adding, moving or renaming a tool. Needs fontTools."""
+import html
 import math
 import os
 import re
+import shutil
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
@@ -12,7 +14,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 os.chdir(os.path.dirname(os.path.abspath(__file__)) + "/..")
 APP = "app/src/main/"
 OUT = "docs/tools/"
-W, H = 1640, 250
+W, H = 1640, 128
 HUES = dict(SCREEN=25, LOOK=305, APPS=0, POWER=145, NETWORK=250, SOUND=60, TRICKS=100, TINKER=195)
 
 
@@ -72,12 +74,11 @@ def paints(hue, dark):
     """Lightness and strength of every part, in GitHub's light and dark look."""
     parts = dict(
         back=(0.90, 0.062, 0.275, 0.045),
-        plate=(0.965, 0.022, 0.36, 0.06),
         cable=(0.62, 0.115, 0.60, 0.10),
         plug=(0.46, 0.135, 0.83, 0.095),
         sign=(1, 0, 0.25, 0.06),
         title=(0.27, 0.07, 0.95, 0.025),
-        count=(0.46, 0.135, 0.83, 0.095),
+        count=(0.46, 0.135, 0.80, 0.095),
         cell=(0.845, 0.085, 0.345, 0.06),
         tool=(0.56, 0.12, 0.70, 0.10),
     )
@@ -86,34 +87,32 @@ def paints(hue, dark):
 
 def banner(key, title, own, icons, bold, medium, dark):
     c = paints(HUES[key], dark)
-    name, end = words(bold, title, 392, H / 2 + 8, 84, -0.022)
-    count, _ = words(medium, f"{len(icons)} tools", 394, H / 2 + 70, 46)
-    mid, x = H / 2, 226
+    name, end = words(bold, title, 218, H / 2 + 21, 60, -0.02)
+    count, end = words(medium, f"{len(icons)} tools", end + 26, H / 2 + 21, 44)
+    mid, x = H / 2, 122
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">',
-        f'<clipPath id="c"><rect width="{W}" height="{H}" rx="56"/></clipPath><g clip-path="url(#c)">',
+        f'<clipPath id="c"><rect width="{W}" height="{H}" rx="40"/></clipPath><g clip-path="url(#c)">',
         f'<rect width="{W}" height="{H}" fill="{c["back"]}"/>',
     ]
     # The tools of the group as small sockets, like on the app's own card. They fade toward the name.
-    w, h, gap = 118, 104, 11
+    w, h, gap = 84, 74, 8
     n = 0
-    for col in range(9):
+    for col in range(10):
         for row in range(-1, 3):
-            cx = W - 76 - col * (w * 0.75 + gap * 0.87)
+            cx = W - 56 - col * (w * 0.75 + gap * 0.87)
             cy = mid + (row - (0.5 if col % 2 else 0)) * (h + gap)
             if cx - w / 2 < end + 30 or not -h / 2 < cy < H + h / 2:
                 continue
-            see = min(1, 1.2 - col * 0.13)
-            out.append(f'<path fill="{c["cell"]}" opacity="{see:.2f}" d="{socket(cx, cy, w, h, 20)}"/>')
-            out.append(icon(icons[n % len(icons)], cx, cy, 52, c["tool"], f' opacity="{see:.2f}"'))
+            see = min(1, 1.2 - col * 0.115)
+            out.append(f'<path fill="{c["cell"]}" opacity="{see:.2f}" d="{socket(cx, cy, w, h, 14)}"/>')
+            out.append(icon(icons[n % len(icons)], cx, cy, 38, c["tool"], f' opacity="{see:.2f}"'))
             n += 1
-    # The plug in its plate, and the cable that comes in from the edge.
+    # The plug, with the cable that comes in from the edge.
     out += [
-        f'<rect x="{x - 112}" y="{mid - 90}" width="224" height="188" rx="46" opacity=".12"/>',
-        f'<rect x="{x - 112}" y="{mid - 98}" width="224" height="188" rx="46" fill="{c["plate"]}"/>',
-        f'<path d="M-20 {H * 0.86}C60 {H * 0.9} 70 {mid} {x - 60} {mid - 4}" fill="none" stroke="{c["cable"]}" stroke-width="20"/>',
-        f'<path fill="{c["plug"]}" d="{socket(x, mid - 4, 170, 142, 26)}"/>',
-        icon(own, x, mid - 4, 78, c["sign"]),
+        f'<path d="M-20 {H * 0.92}C40 {H * 0.95} 24 {mid} {x - 40} {mid}" fill="none" stroke="{c["cable"]}" stroke-width="13"/>',
+        f'<path fill="{c["plug"]}" d="{socket(x, mid, 112, 94, 18)}"/>',
+        icon(own, x, mid, 54, c["sign"]),
         f'<g fill="{c["title"]}">{name}</g><g fill="{c["count"]}">{count}</g>',
         "</g></svg>",
     ]
@@ -121,15 +120,55 @@ def banner(key, title, own, icons, bold, medium, dark):
     open(f"{OUT}{file}.svg", "w").write("\n".join(out) + "\n")
 
 
+def badge(key, name):
+    """The icon of a tool in a socket. The empty part keeps the words away from it."""
+    file = f"icons/{key.lower()}-{name[3:]}.svg"
+    if not os.path.exists(OUT + file):
+        shape = f'<path fill="{color(0.55, 0.13, HUES[key])}" d="{socket(42, 38, 84, 74, 14)}"/>'
+        with open(OUT + file, "w") as out:
+            out.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 104 76">{shape}{icon(name, 42, 38, 44, "#fff")}</svg>\n')
+    return OUT + file
+
+
+def image(src, width, alt="", more=""):
+    """In a <picture>, because GitHub makes a link of any other image."""
+    return f'<picture>{more}<img src="{src}" width="{width}" align="{"left" if more == "" and not alt else "middle"}" alt="{alt}"></picture>'
+
+
+def listing(key, title, shelves, tools):
+    """One group of the README: a picture to click on, and a table with its tools."""
+    file = OUT + title.split()[0].lower()
+    count = sum(len(ids) for _, ids in shelves)
+    dark = f'<source media="(prefers-color-scheme: dark)" srcset="{file}-dark.svg">'
+    out = ["<details>", f"<summary>{image(file + '.svg', '95%', f'{title}, {count} tools', dark)}</summary>", "<br>", "<table>"]
+    for name, ids in shelves:
+        # The line is as wide as the page, so the table is too, and it still fits a phone.
+        out.append(f'<tr><th colspan="2" align="left"><picture><img src="{OUT}icons/{key.lower()}.svg" width="800" alt=""></picture><br>{name}</th></tr>')
+        cells = [f'<td>{image(badge(key, tools[i][2]), 46)}<b>{tools[i][0]}</b><br><sub>{tools[i][1]}</sub></td>' for i in ids]
+        for i in range(0, len(cells), 2):
+            out.append("<tr>" + "".join(cells[i : i + 2]) + "<td></td>" * (len(cells[i : i + 2]) % 2) + "</tr>")
+    with open(f"{OUT}icons/{key.lower()}.svg", "w") as line:
+        line.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 4"><rect width="800" height="4" rx="2" fill="{color(0.55, 0.13, HUES[key])}"/></svg>\n')
+    return "\n".join(out + ["</table>", "</details>"]) + "\n\n"
+
+
 source = open(APP + "kotlin/io/github/adrielggmotion/toolbox/Toolbox.kt").read()
-quoted = r'"(?:[^"\\]|\\.)*"'
-tools = dict(re.findall(rf'Tool\(\s*"(\w+)",\s*Group\.\w+,\s*{quoted},\s*{quoted},\s*R\.drawable\.(\w+)', source))
+quoted = r'"((?:[^"\\]|\\.)*)"'
+found = re.findall(rf'Tool\(\s*"(\w+)",\s*Group\.\w+,\s*{quoted},\s*{quoted},\s*R\.drawable\.(\w+)', source)
+tools = {i: (html.escape(name, False), html.escape(line, False), icon) for i, name, line, icon in found}
 groups = re.findall(r'^    (\w+)\("([^"]+)", R\.drawable\.(\w+)\)', source, re.M)[: len(HUES)]
-shelves = re.findall(r'Shelf\(\s*Group\.(\w+),\s*"[^"]+",\s*"([^"]+)"', source)
+shelves = [(g, name, ids.split()) for g, name, ids in re.findall(rf'Shelf\(\s*Group\.(\w+),\s*{quoted},\s*{quoted}', source)]
 fonts = [instantiateVariableFont(TTFont(APP + "assets/fonts/gabarito.ttf"), {"wght": w}) for w in (800, 600)]
-os.makedirs(OUT, exist_ok=True)
+shutil.rmtree(OUT, ignore_errors=True)
+os.makedirs(OUT + "icons")
+text = ""
 for key, title, own in groups:
-    icons = [tools[i] for g, ids in shelves if g == key for i in ids.split()]
+    mine = [(name, ids) for g, name, ids in shelves if g == key]
+    icons = [tools[i][2] for _, ids in mine for i in ids]
     for dark in (False, True):
         banner(key, title, own, icons, *fonts, dark)
+    text += listing(key, title, mine, tools)
     print(f"{title}: {len(icons)} tools")
+readme = open("README.md").read()
+start, end = readme.index("<details>"), readme.index("## Good to know")
+open("README.md", "w").write(readme[:start] + text + readme[end:])
