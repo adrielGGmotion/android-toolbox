@@ -9,7 +9,19 @@ No root. No internet. No ads. No trackers.
 <img src="docs/filters.png" width="31%" alt="The same screen in seven looks, one after the other">
 <img src="docs/volume-tricks.png" width="31%" alt="Volume tricks, in green">
 
-[**Download**](../../releases) · Android 12 or newer
+<br><br>
+
+<a href="https://github.com/adrielGGmotion/android-toolbox/releases/latest"><img src="docs/start/download.svg" width="300" alt="Download"></a>
+
+Android 12 or newer
+
+<table>
+<tr><td width="76"><picture><img src="docs/start/1.svg" width="48" align="middle" alt="1"></picture></td><td><b>Install the app</b><br>Tap Download, then the file that ends in <code>.apk</code>. If your phone asks, let your browser install apps.</td></tr>
+<tr><td width="76"><picture><img src="docs/start/2.svg" width="48" align="middle" alt="2"></picture></td><td><b>Start Shizuku</b><br>Get it from <a href="https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api">Google Play</a> and follow <a href="https://shizuku.rikka.app/guide/setup/">its guide</a>. You need Wi-Fi, but no computer.</td></tr>
+<tr><td width="76"><picture><img src="docs/start/3.svg" width="48" align="middle" alt="3"></picture></td><td><b>Say yes</b><br>Open Android Toolbox and tap <b>Allow</b>. After a restart, start Shizuku again.</td></tr>
+</table>
+
+Don't want Shizuku? About half of the tools work without it.
 
 <br>
 

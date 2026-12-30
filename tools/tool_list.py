@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the tool list in the README and draws its pictures, from the app's own names, icons, plugs and font.
+"""Writes the tool list in the README and draws its pictures, the Download button too, from the app's own names, icons, plugs and font.
 Run it after adding, moving or renaming a tool. Needs fontTools."""
 import html
 import math
@@ -68,6 +68,40 @@ def icon(name, x, y, size, fill, extra=""):
     path = " ".join(re.findall(r'pathData="([^"]+)"', xml))
     k = size / box
     return f'<path fill="{fill}"{extra} transform="translate({x - size / 2:.1f} {y - size / 2 + down * k:.1f}) scale({k:.4f})" d="{path}"/>'
+
+
+def cookie(x, y, size, bumps, deep):
+    """A round shape with soft bumps, like the app's own nine sided one."""
+    points = []
+    for i in range(180):
+        turn = math.tau * i / 180
+        far = size / 2 * (1 - deep + deep * math.cos(bumps * turn))
+        points.append(f"{x + far * math.sin(turn):.1f} {y - far * math.cos(turn):.1f}")
+    return "M" + "L".join(points) + "Z"
+
+
+def start(bold):
+    """The Download button, and the numbers of the steps under it. Yellow, like the app's icon."""
+    yellow, ink = "#ffc21a", "#261a00"
+    os.makedirs("docs/start", exist_ok=True)
+
+    def save(name, w, h, parts):
+        body = "\n".join(parts)
+        open(f"docs/start/{name}.svg", "w").write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}">\n{body}\n</svg>\n')
+
+    text, end = words(bold, "Download", 164, 100, 68, -0.015)
+    w = round(end) + 60
+    save("download", w, 152, [
+        f'<rect width="{w}" height="152" rx="76" fill="{yellow}"/>',
+        f'<path fill="{ink}" d="{cookie(78, 76, 112, 9, 0.05)}"/>',
+        icon("ic_download", 78, 75, 72, yellow),
+        f'<g fill="{ink}">{text}</g>',
+    ])
+    shapes = [cookie(48, 48, 94, 9, 0.05), cookie(48, 48, 96, 4, 0.09), socket(48, 48, 96, 84, 16)]
+    for n, shape in enumerate(shapes, 1):
+        _, wide = words(bold, str(n), 0, 0, 50)
+        number, _ = words(bold, str(n), 48 - wide / 2, 65, 50)
+        save(n, 96, 96, [f'<path fill="{yellow}" d="{shape}"/>', f'<g fill="{ink}">{number}</g>'])
 
 
 def paints(hue, dark):
@@ -161,6 +195,7 @@ shelves = [(g, name, ids.split()) for g, name, ids in re.findall(rf'Shelf\(\s*Gr
 fonts = [instantiateVariableFont(TTFont(APP + "assets/fonts/gabarito.ttf"), {"wght": w}) for w in (800, 600)]
 shutil.rmtree(OUT, ignore_errors=True)
 os.makedirs(OUT + "icons")
+start(fonts[0])
 text = ""
 for key, title, own in groups:
     mine = [(name, ids) for g, name, ids in shelves if g == key]
@@ -170,5 +205,5 @@ for key, title, own in groups:
     text += listing(key, title, mine, tools)
     print(f"{title}: {len(icons)} tools")
 readme = open("README.md").read()
-start, end = readme.index("<details>"), readme.index("## Good to know")
-open("README.md", "w").write(readme[:start] + text + readme[end:])
+top, end = readme.index("<details>"), readme.index("## Good to know")
+open("README.md", "w").write(readme[:top] + text + readme[end:])
