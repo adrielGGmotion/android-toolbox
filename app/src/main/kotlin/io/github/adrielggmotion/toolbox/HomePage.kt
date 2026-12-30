@@ -339,7 +339,7 @@ class HomePage(private val a: MainActivity) : Place {
                     )
                 else -> return
             }
-        notice.wide(
+        notice.addView(
             a.column {
                 background = round(c.third, 28)
                 setPadding(dp(22), dp(18), dp(22), dp(18))
@@ -350,7 +350,10 @@ class HomePage(private val a: MainActivity) : Place {
                     LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(14) },
                 )
             },
-            16,
+            LinearLayout.LayoutParams(FILL, WRAP).apply {
+                topMargin = dp(16)
+                bottomMargin = dp(16)
+            },
         )
     }
 
