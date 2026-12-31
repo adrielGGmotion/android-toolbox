@@ -119,14 +119,12 @@ class Spring(at: Float, private val kind: Kind, private val small: Float = .005f
     }
 }
 
-/** The colors of the toolbar. The vibrant ones stand out over other apps. */
-class BarColors(c: Colors, vibrant: Boolean) {
-    val box = if (vibrant) c.on else c.surface
-    val ink = if (vibrant) c.onOn else c.ink
-    val fab = if (vibrant) c.thirdBox else c.on
-    val onFab = if (vibrant) c.onThirdBox else c.onOn
-    val picked = if (vibrant) c.surface else c.second
-    val onPicked = if (vibrant) c.ink else c.onSecond
+/** The toolbar's standard colors: calm, with one key that stands out. */
+class BarColors(c: Colors) {
+    val box = c.surface
+    val ink = c.ink
+    val picked = c.second
+    val onPicked = c.onSecond
     val main = c.main
     val onMain = c.onMain
 }
@@ -153,7 +151,6 @@ class IconKey(
             mask.cornerRadius = dpf(it)
         }
     private var tint: Spring? = null
-    private var turn: Spring? = null
 
     init {
         setImageResource(icon)
@@ -210,12 +207,10 @@ class IconKey(
                 .also { it.go(1f) }
     }
 
-    /** Another icon takes over, and the old one shrinks away. */
-    fun swap(icon: Int, label: String) {
-        contentDescription = label
-        tooltipText = label
-        turn(this, turn) { setImageResource(icon) }.also { turn = it }
-    }
+    private val push = Spring(0f, Spring.Kind.FAST, .3f) { scrollY = -it.toInt() }
+
+    /** The icon gives a push down and comes back. */
+    fun dip() = push.go(0f, dpf(260))
 
     companion object {
         fun blend(a: Int, b: Int, t: Float): Int {
@@ -228,88 +223,20 @@ class IconKey(
                 of(Color.blue(if (Color.alpha(a) == 0) b else a), Color.blue(if (Color.alpha(b) == 0) a else b)),
             )
         }
-
-        /** Shrinks an icon, swaps it, and lets the new one spring up. */
-        fun turn(v: ImageView, was: Spring?, change: () -> Unit): Spring {
-            was?.stop()
-            var done = false
-            val m = android.graphics.Matrix()
-            v.scaleType = ScaleType.MATRIX
-            fun size(s: Float) {
-                val d = v.drawable ?: return
-                val w = d.intrinsicWidth.toFloat()
-                val h = d.intrinsicHeight.toFloat()
-                m.setScale(s, s, w / 2, h / 2)
-                m.postTranslate(
-                    (v.width - v.paddingLeft - v.paddingRight - w) / 2,
-                    (v.height - v.paddingTop - v.paddingBottom - h) / 2,
-                )
-                v.imageMatrix = m
-            }
-            return Spring(0f, Spring.Kind.FAST) {
-                    if (!done && it >= .35f) {
-                        done = true
-                        change()
-                    }
-                    size(if (!done) 1 - it / .35f * .7f else .3f + (it - .35f) / .65f * .7f)
-                }
-                .also { s ->
-                    s.go(1f) {
-                        if (!done) change()
-                        v.scaleType = ScaleType.CENTER
-                    }
-                }
-        }
     }
-}
-
-/** The button beside the toolbar. It's 56 wide, and 80 while the toolbar is closed. */
-@SuppressLint("ViewConstructor")
-class FabKey(c: Context, icon: Int, label: String, k: BarColors, click: () -> Unit) : ImageView(c) {
-    private var turn: Spring? = null
-    private val back = round(k.fab, 16)
-
-    init {
-        setImageResource(icon)
-        imageTintList = ColorStateList.valueOf(k.onFab)
-        scaleType = ScaleType.CENTER
-        background =
-            RippleDrawable(ColorStateList.valueOf(fade(k.onFab, .1f)), back, round(Color.WHITE, 16))
-        elevation = dpf(3)
-        contentDescription = label
-        tooltipText = label
-        role("android.widget.Button")
-        setOnClickListener {
-            it.tick()
-            click()
-        }
-    }
-
-    fun swap(icon: Int, label: String) {
-        contentDescription = label
-        tooltipText = label
-        turn = IconKey.turn(this, turn) { setImageResource(icon) }
-    }
-
-    private val push = Spring(0f, Spring.Kind.FAST, .3f) { translationY = it }
-
-    /** A push down that comes back, in the direction the page goes. */
-    fun dip() = push.go(0f, dpf(260))
 }
 
 /**
- * The toolbar: 64 high, fully round, 8 around what's in it. It closes into the button beside it,
- * and grows and shrinks when what it holds changes.
+ * The toolbar: 64 high, fully round, 8 around what's in it. It grows and shrinks when what it holds
+ * changes.
  */
 @SuppressLint("ViewConstructor")
-class FloatBar(c: Context, private val k: BarColors, private val fab: FabKey? = null) : ViewGroup(c) {
+class FloatBar(c: Context, k: BarColors) : ViewGroup(c) {
     private val row = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
     private var old: LinearLayout? = null
     private val box = GradientDrawable().apply { setColor(k.box) }
     private var full = 0f // The width of what it holds, with the space around it.
 
-    /** 1 is open and 0 is closed, as in Material's own. */
-    private val open = Spring(1f, Spring.Kind.FAST) { requestLayout() }
     private val width = Spring(0f, Spring.Kind.FAST, .5f) {
         full = it
         requestLayout()
@@ -334,22 +261,13 @@ class FloatBar(c: Context, private val k: BarColors, private val fab: FabKey? = 
                     o.setRoundRect(0, 0, v.width, v.height, minOf(v.width, v.height) / 2f)
             }
         clip.clipToOutline = true
-        clip.elevation = dpf(if (fab == null) 0 else 1)
         box.cornerRadius = dpf(32)
         hold.addView(row)
         clip.addView(hold)
         addView(clip)
-        fab?.let { addView(it) }
     }
 
-    val isOpen
-        get() = open.goal == 1f
-
-    fun open(on: Boolean, now: Boolean = false) {
-        if (now || !motionAllowed()) open.jump(if (on) 1f else 0f) else open.go(if (on) 1f else 0f)
-    }
-
-    /** Puts these in it. The width follows with the same spring that opens the toolbar. */
+    /** Puts these in it. The width follows with a spring. */
     fun fill(vararg v: View) {
         val next = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         for (x in v) next.addView(x)
@@ -374,35 +292,158 @@ class FloatBar(c: Context, private val k: BarColors, private val fab: FabKey? = 
         width.go(to)
     }
 
-    private fun side(): Int {
-        val t = open.at
-        return if (fab == null) 0 else (dpf(80) + (dpf(56) - dpf(80)) * t).toInt()
-    }
-
     override fun onMeasure(w: Int, h: Int) {
-        // The place stays the same while it opens, so nothing beside it has to move.
-        val all = width.goal + if (fab == null) 0f else dpf(8 + 56)
-        setMeasuredDimension(all.toInt(), dp(if (fab == null) 64 else 80))
-        val bw = (full * open.at).toInt().coerceAtLeast(0)
-        clip.measure(exact(bw), exact(dp(64)))
-        hold.measure(exact(maxOf(0, bw - dp(16))), exact(dp(64)))
-        for (i in 0 until hold.childCount) hold.getChildAt(i).measure(0, exact(dp(64)))
-        fab?.measure(exact(side()), exact(side()))
+        // The place stays the same while it grows, so nothing beside it has to move.
+        setMeasuredDimension(width.goal.toInt(), dp(64))
     }
-
-    private fun exact(n: Int) = MeasureSpec.makeMeasureSpec(n, MeasureSpec.EXACTLY)
 
     override fun onLayout(on: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val h = b - t
-        val x = if (fab == null) 0 else dp(56 + 8)
-        val y = (h - dp(64)) / 2
-        clip.layout(x, y, x + clip.measuredWidth, y + dp(64))
-        hold.layout(dp(8), 0, dp(8) + hold.measuredWidth, dp(64))
-        for (i in 0 until hold.childCount) hold.getChildAt(i).let { it.layout(0, 0, it.measuredWidth, dp(64)) }
+        val w = full.toInt().coerceAtLeast(0)
+        clip.place(0, 0, w, dp(64))
+        hold.place(dp(8), 0, maxOf(0, w - dp(16)), dp(64))
+        hold.free(dp(64))
         clip.invalidateOutline()
-        fab?.let {
-            val s = it.measuredWidth
-            it.layout(0, (h - s) / 2, s, (h + s) / 2)
+    }
+}
+
+private fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+
+/**
+ * A size and a place at once, from the outside in. A parent that is placed can measure what's in it
+ * again, so sizes from before that don't count.
+ */
+private fun View.place(x: Int, y: Int, w: Int, h: Int) {
+    measure(exact(w), exact(h))
+    layout(x, y, x + w, y + h)
+}
+
+/** What's in it may be wider than itself. */
+private fun ViewGroup.free(h: Int) {
+    for (i in 0 until childCount)
+        getChildAt(i).let {
+            it.measure(0, exact(h))
+            it.layout(0, 0, it.measuredWidth, h)
         }
+}
+
+/**
+ * The same toolbar with a picture at its start, all in one piece. While the picture grows it turns
+ * into a small card, with its keys in a column beside the picture.
+ */
+@SuppressLint("ViewConstructor")
+class PictureBar(c: Context, k: BarColors, private val picture: View) : ViewGroup(c) {
+    private val back = GradientDrawable().apply { setColor(k.box) }
+    private val clip = FrameLayout(c)
+
+    /** The keys of the toolbar end before its round side. */
+    private val hold = FrameLayout(c)
+    private val side = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+    private var row = LinearLayout(c)
+    private var old: LinearLayout? = null
+    private var round = dpf(32)
+
+    /** 0 is only the picture, 1 has all the keys. */
+    private val open = Spring(0f, Spring.Kind.FAST) { requestLayout() }
+
+    /** 0 is the toolbar, 1 is the card. */
+    private val card =
+        Spring(0f, Spring.Kind.MOVE) {
+            hold.alpha = (1 - it * 2.2f).coerceIn(0f, 1f)
+            side.alpha = (it * 2.4f - .9f).coerceIn(0f, 1f)
+            side.visibility = if (it < .05f) INVISIBLE else VISIBLE
+            requestLayout()
+        }
+    private val keys = Spring(0f, Spring.Kind.FAST, .5f) { requestLayout() }
+    private val fresh =
+        Spring(1f, Spring.Kind.LOOK) {
+            row.alpha = it.coerceIn(0f, 1f)
+            old?.alpha = 1 - it.coerceIn(0f, 1f)
+        }
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+        clip.background = back
+        clip.outlineProvider =
+            object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, round)
+            }
+        clip.clipToOutline = true
+        clip.elevation = dpf(4)
+        clip.isClickable = true // Between the keys is still the toolbar.
+        side.visibility = INVISIBLE
+        side.isClickable = true
+        clip.addView(hold)
+        clip.addView(side)
+        clip.addView(picture)
+        addView(clip)
+    }
+
+    fun open(on: Boolean, now: Boolean = false) {
+        val to = if (on) 1f else 0f
+        if (now) open.jump(to) else open.go(to)
+    }
+
+    fun card(on: Boolean) = card.go(if (on) 1f else 0f)
+
+    fun fill(vararg v: View) {
+        val next = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        for (x in v) next.addView(x)
+        next.measure(0, 0)
+        old?.let { hold.removeView(it) }
+        old = row
+        row = next
+        hold.addView(next)
+        fresh.restart(0f)
+        fresh.go(1f) {
+            old?.let { hold.removeView(it) }
+            old = null
+        }
+        if (keys.goal == 0f) keys.jump(next.measuredWidth.toFloat()) else keys.go(next.measuredWidth.toFloat())
+    }
+
+    /** The keys beside the picture while it's a card. The last one takes the room that is left. */
+    fun column(vararg v: View) {
+        for (x in v) side.addView(x, LinearLayout.LayoutParams(dp(48), 0, if (x === v.last()) 1.6f else 1f))
+    }
+
+    private fun mix(a: Int, b: Int, t: Float) = (dpf(a) + (dpf(b) - dpf(a)) * t).toInt()
+
+    override fun onMeasure(w: Int, h: Int) =
+        setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
+
+    override fun onLayout(on: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val at = card.at
+        val bar = dpf(START + W + END) + (keys.at + dpf(GAP + 8 - END)) * open.at
+        val w = (bar + (dpf(CARD_W) - bar) * at).toInt()
+        val h = mix(64, CARD_H, at)
+        round = minOf(dpf(32) + (dpf(CARD_ROUND) - dpf(32)) * at, h / 2f, w / 2f)
+        back.cornerRadius = round
+        clip.place((r - l - w) / 2, b - t - h - dp(4), w, h)
+        val ph = mix(H, CARD_H - 2 * CARD_IN, at)
+        picture.place(mix(START, CARD_IN, at), (h - ph) / 2, mix(W, CARD_PIC, at), ph)
+        val x = mix(START + W + GAP, CARD_IN + CARD_PIC + 5, at)
+        hold.place(x, 0, maxOf(0, w - x - dp(8)), h)
+        hold.free(h)
+        val sh = dp(CARD_H - 2 * SIDE_IN)
+        side.place(x, (h - sh) / 2, dp(48), sh)
+        clip.invalidateOutline()
+    }
+
+    companion object {
+        // The picture in the toolbar.
+        const val W = 36
+        const val H = 46
+        private const val START = 18
+        private const val END = 18
+        private const val GAP = 6
+
+        // The card.
+        const val CARD_H = 140
+        const val CARD_PIC = 58
+        private const val CARD_IN = 10
+        private const val SIDE_IN = 6
+        private const val CARD_W = CARD_IN + CARD_PIC + 5 + 48 + 6
+        private const val CARD_ROUND = 20
     }
 }

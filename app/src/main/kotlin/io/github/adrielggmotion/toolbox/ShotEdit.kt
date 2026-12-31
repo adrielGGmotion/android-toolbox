@@ -177,7 +177,7 @@ class ShotActivity : Screen() {
         view = EditView(this, c)
         view.changed = ::refresh
         root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
-        val k = BarColors(c, false)
+        val k = BarColors(c)
         fun key(icon: Int, label: String, click: () -> Unit) =
             IconKey(this, icon, label, Color.TRANSPARENT, c.ink) { click() }
         undo = key(R.drawable.ic_undo, "Undo") { view.undo() }
@@ -257,7 +257,7 @@ class ShotActivity : Screen() {
         val fresh = was != p || tray.childCount == 0
         pen = p
         view.pen = p
-        val k = BarColors(c, false)
+        val k = BarColors(c)
         keys.forEach { (q, b) ->
             if (q == p) b.pick(true, k.picked, k.onPicked) else b.pick(false, Color.TRANSPARENT, k.ink)
         }
@@ -1378,31 +1378,22 @@ fun Page.shotTool() {
             // The bar, as it really looks.
             val u = w / 100
             val y = h - 9 * u
-            val k = BarColors(c, true)
+            val k = BarColors(c)
             p.color = k.box
-            g.drawRoundRect(6 * u, y - 43 * u, 27 * u, y, 3 * u, 3 * u, p)
+            g.drawRoundRect(9 * u, y - 20 * u, 91 * u, y, 10 * u, 10 * u, p)
             p.color = c.bg
-            g.drawRoundRect(7.2f * u, y - 41.8f * u, 25.8f * u, y - 1.2f * u, 2 * u, 2 * u, p)
+            g.drawRoundRect(14.5f * u, y - 17.2f * u, 25.7f * u, y - 2.8f * u, 1.6f * u, 1.6f * u, p)
             p.color = fade(c.soft, .55f)
-            for (i in 0..4) g.drawRoundRect(
-                10 * u,
-                y - (36 - 7 * i) * u,
-                (if (i % 3 == 2) 17 else 23) * u,
-                y - (33.5f - 7 * i) * u,
-                u,
-                u,
-                p,
-            )
-            p.color = k.fab
-            g.drawRoundRect(30 * u, y - 18.5f * u, 47 * u, y - 1.5f * u, 5 * u, 5 * u, p)
-            p.color = k.box
-            g.drawRoundRect(49 * u, y - 20 * u, 95 * u, y, 10 * u, 10 * u, p)
+            for (i in 0..2) {
+                val t = y - (14.6f - 4 * i) * u
+                g.drawRoundRect(16.4f * u, t, (if (i == 2) 21 else 24) * u, t + 1.8f * u, u, u, p)
+            }
             p.color = k.main
-            g.drawRoundRect(51.5f * u, y - 16 * u, 70 * u, y - 4 * u, 6 * u, 6 * u, p)
+            g.drawRoundRect(43 * u, y - 16 * u, 61 * u, y - 4 * u, 6 * u, 6 * u, p)
+            p.color = k.onMain
+            g.drawCircle(52 * u, y - 10 * u, 2.4f * u, p)
             p.color = k.ink
-            for (x in listOf(77f, 88f)) g.drawCircle(x * u, y - 10 * u, 3 * u, p)
-            p.color = k.onFab
-            g.drawCircle(38.5f * u, y - 10 * u, 2.6f * u, p)
+            for (x in listOf(35f, 69f, 82f)) g.drawCircle(x * u, y - 10 * u, 2.4f * u, p)
         }
     hero(phone, 200)
     live { phone.invalidate() }
@@ -1431,7 +1422,7 @@ fun Page.shotTool() {
             "Samsung shows its own bar too, so turn that one off: Settings, Advanced features, Screenshots and screen recorder, then the toolbar switch."
         )
     note(
-        "The arrows go down one step for each press, or keep going while you hold them. Tap the picture when you have enough."
+        "The arrows go down one step for each press, or keep going while you hold them. Tap the check mark when you have enough."
     )
     note(
         "Scrolling can't work in games, maps and video feeds, or in apps that don't allow screenshots. When a page changes too much, it stops and you keep what it has. Android's own Settings hide the bar."

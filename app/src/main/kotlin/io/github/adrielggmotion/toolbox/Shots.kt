@@ -130,7 +130,7 @@ object Shots {
     }
 
     fun offer(s: ShotFile) {
-        val art = thumb(s.copy, dp(ShotBar.WIDE), dp(ShotBar.TALL)) ?: return
+        val art = thumb(s.copy, dp(PictureBar.CARD_PIC), dp(PictureBar.CARD_H)) ?: return
         Work.ui {
             bar?.close()
             bar = ShotBar(s, art, cfg.int("stay", 6)).also { it.show() }
@@ -396,17 +396,18 @@ class GhostWindow(
 }
 
 /**
- * What shows after a screenshot: a small picture of it, and Material's floating toolbar with what to
- * do with it. The button beside the toolbar goes down the page, one step for each press.
+ * What shows after a screenshot: Material's floating toolbar with a small picture of it, and what to
+ * do with it. The arrows go down the page, one step for each press.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private val c = Colors(app)
-    private val k = BarColors(c, true)
+    private val k = BarColors(c)
     private val picture = Picture(app, art, k)
-    private val fab = FabKey(app, R.drawable.ic_keyboard_double_arrow_down, "Scroll down", k) { down() }
-    private val bar = FloatBar(app, k, fab)
-    private val row = LinearLayout(app).apply { gravity = Gravity.BOTTOM }
+    private val row = PictureBar(app, k, picture)
+    private val more = arrows(k.main, k.onMain)
+    private val done =
+        IconKey(app, R.drawable.ic_check, "Done", k.picked, k.onPicked) { finish() }
     private val body = FrameLayout(app)
     private val wide = minOf(ScreenLook.size().x, dp(400))
     private var window: GhostWindow? = null
@@ -430,51 +431,42 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private var free = 0L
     private var held = false
     private var again = false
+    private var enough = false
     private val rise = Spring(0f, Spring.Kind.MOVE) { row.translationY = (1 - it) * dpf(170) }
     private val middle = Spring(0f, Spring.Kind.MOVE, .5f) { row.translationX = it }
 
     init {
-        for (v in listOf(row, body)) {
-            v.clipChildren = false
-            v.clipToPadding = false
-        }
-        row.addView(
-            picture,
-            LinearLayout.LayoutParams(dp(WIDE), picture.high).apply {
-                marginEnd = dp(10)
-                bottomMargin = dp(8)
-            },
-        )
-        row.addView(bar)
-        body.addView(
-            row,
-            FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(4)
-            },
-        )
+        body.clipChildren = false
+        body.addView(row, FrameLayout.LayoutParams(-1, -1))
+        row.column(done, more)
         body.setOnClickListener { outside() }
         picture.setOnClickListener { if (mode == Mode.IDLE) edit() else finish() }
         picture.contentDescription = "Screenshot. Tap to edit."
         drag()
-        fab.setOnLongClickListener {
-            held = true
-            down()
-            true
-        }
-        fab.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
-                held = false
-            false
-        }
     }
+
+    /** One press is one step. It goes on for as long as the finger stays. */
+    private fun arrows(box: Int, ink: Int) =
+        IconKey(app, R.drawable.ic_keyboard_double_arrow_down, "Scroll down", box, ink) { down() }
+            .apply {
+                setOnLongClickListener {
+                    held = true
+                    down()
+                    true
+                }
+                setOnTouchListener { _, e ->
+                    if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
+                        held = false
+                    false
+                }
+            }
 
     fun show() {
         actions()
-        bar.open(false, now = true)
         rise.jump(0f)
-        window = GhostWindow(body, wide, dp(TALL + 24), dp(36), ::outside).also { it.show() }
+        window = GhostWindow(body, wide, dp(HIGH), dp(36), ::outside).also { it.show() }
         rise.go(1f)
-        body.postDelayed({ bar.open(true) }, if (motionAllowed()) 110 else 0)
+        body.postDelayed({ row.open(true) }, if (motionAllowed()) 130 else 0)
         wait()
     }
 
@@ -488,14 +480,18 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
 
     private fun actions() {
         mode = Mode.IDLE
-        bar.fill(
-            IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
-            plain(R.drawable.ic_share, "Share") {
-                Shots.share(app, shot.copy)
-                close(clean = false)
-            },
-            plain(R.drawable.ic_delete, "Delete") { remove() },
-        )
+        val keys =
+            listOf(
+                IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
+                plain(R.drawable.ic_share, "Share") {
+                    Shots.share(app, shot.copy)
+                    close(clean = false)
+                },
+                plain(R.drawable.ic_delete, "Delete") { remove() },
+            )
+        // A long one is as long as it gets.
+        val first = if (shot.uri == null) listOf(arrows(Color.TRANSPARENT, k.ink)) else listOf()
+        row.fill(*(first + keys).toTypedArray())
     }
 
     private fun words(s: String) =
@@ -504,22 +500,22 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
             textSize = 14f
             typeface = Fonts.of(600)
             setTextColor(k.ink)
-            maxWidth = wide - dp(WIDE + 10 + 64 + 16 + 64 + 28)
+            maxWidth = wide - dp(60 + 64 + 8 + 24)
             maxLines = 3
-            setPadding(dp(10), 0, dp(10), 0)
+            setPadding(dp(8), 0, dp(12), 0)
         }
 
     private fun edit() {
         body.removeCallbacks(bye)
         val at = IntArray(2)
         picture.getLocationOnScreen(at)
-        val up = ScreenLook.size().y - dp(36) - dp(TALL + 24)
+        val up = ScreenLook.size().y - dp(36) - dp(HIGH)
         val x = (ScreenLook.size().x - wide) / 2 + at[0]
         delete = null
         // The bar stays until the editor has the picture in the same place.
         Shots.edit(shot, android.graphics.Rect(x, up + at[1], x + picture.width, up + at[1] + picture.height))
         ended = true
-        bar.open(false)
+        row.open(false)
         body.postDelayed({ leave() }, 2500)
     }
 
@@ -541,7 +537,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
         }
         delete = job
         picture.animate().alpha(.35f).setDuration(150).start()
-        bar.fill(
+        row.fill(
             words("Deleted"),
             IconKey(app, R.drawable.ic_undo, "Undo", k.main, k.onMain, 64) {
                 delete = null
@@ -554,7 +550,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     }
 
     private fun note(s: String) {
-        bar.fill(
+        row.fill(
             words(s),
             IconKey(app, R.drawable.ic_check, "OK", k.main, k.onMain) {
                 actions()
@@ -568,21 +564,16 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
 
     private fun down() {
         when (mode) {
-            Mode.IDLE ->
-                if (shot.uri != null) {
-                    // It's a long one already. Then this button shares it.
-                    Shots.share(app, shot.copy)
-                    close(clean = false)
-                    return
-                } else {
-                    if (delete != null) return
-                    body.removeCallbacks(bye)
-                    mode = Mode.WORK
-                    bar.open(false)
-                    middle.go((bar.width - dpf(80)) / 2)
-                    picture.ready(true)
-                    Shots.scroll(this)
-                }
+            Mode.IDLE -> {
+                if (delete != null || shot.uri != null) return
+                body.removeCallbacks(bye)
+                mode = Mode.WORK
+                enough = false
+                done.paint(k.picked, k.onPicked)
+                more.paint(k.main, k.onMain)
+                row.card(true)
+                Shots.scroll(this)
+            }
             Mode.SCROLL -> {
                 mode = Mode.WORK
                 again = false
@@ -592,7 +583,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
             Mode.WORK -> again = true
             Mode.END -> return finish()
         }
-        fab.dip()
+        more.dip()
     }
 
     /** The shell went down one step, or it can't. */
@@ -601,32 +592,33 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
         picture.grow(news, rest)
         if (state == ShotShell.END) {
             mode = Mode.END
-            fab.swap(R.drawable.ic_check, "Done")
+            if (enough) return finish()
+            // Nothing more to scroll, so the check mark is the one to press.
+            more.paint(Color.TRANSPARENT, fade(k.ink, .38f))
+            done.paint(k.main, k.onMain)
             return
         }
         mode = Mode.SCROLL
-        if (held || again) down()
+        if (enough) finish() else if (held || again) down()
     }
 
+    /** In the middle of a step, it waits for that one. */
     private fun finish() {
+        if (mode == Mode.WORK) enough = true
         if (mode != Mode.SCROLL && mode != Mode.END) return
         mode = Mode.WORK
         again = false
-        picture.ready(false)
         Work.slow { Shell.stopScroll() }
     }
 
     private fun home() {
         held = false
         again = false
-        picture.ready(false)
-        middle.go(0f)
-        bar.open(true)
+        row.card(false)
     }
 
     fun back(s: String) {
         if (ended) return
-        fab.swap(R.drawable.ic_keyboard_double_arrow_down, "Scroll down")
         home()
         note(s)
         mode = Mode.IDLE
@@ -636,12 +628,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     fun became(s: ShotFile, said: String?) {
         shot = s
         if (ended) return
-        fab.swap(R.drawable.ic_share, "Share")
         actions()
-        bar.fill(
-            IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
-            plain(R.drawable.ic_delete, "Delete") { remove() },
-        )
         home()
         picture.top()
         if (said != null) note(said) else wait(9)
@@ -653,7 +640,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
         if (android.os.SystemClock.uptimeMillis() < free) return
         when (mode) {
             Mode.IDLE -> close()
-            Mode.WORK -> {}
+            Mode.WORK -> {} // It's the finger that scrolls.
             else -> finish()
         }
     }
@@ -714,7 +701,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
         if (mode != Mode.IDLE) Work.slow { Shell.stopScroll() }
         body.removeCallbacks(bye)
         if (!motionAllowed() || !clean) return end(clean)
-        bar.open(false)
+        row.open(false)
         val from = row.translationY
         Spring(0f, Spring.Kind.SLOW_LOOK, .02f) { row.translationY = from + it * dpf(190) }
             .go(1f) { end(clean) }
@@ -729,8 +716,8 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     }
 
     companion object {
-        const val WIDE = 56
-        const val TALL = 124
+        /** The finger that scrolls starts right above this. */
+        private const val HIGH = 160
     }
 
     /**
@@ -738,77 +725,56 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
      * grows with it.
      */
     private class Picture(c: Context, private val art: Bitmap, private val k: BarColors) : View(c) {
-        val high = minOf(dp(TALL), dp(4) + dp(WIDE - 4) * art.height / art.width)
-        private val round = ScreenLook.corner() * dp(WIDE) / minOf(ScreenLook.size().x, ScreenLook.size().y)
+        private val round = ScreenLook.corner() / minOf(ScreenLook.size().x, ScreenLook.size().y)
         private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val shape = Path()
         private val parts = ArrayList<Bitmap>()
         private var rest: Bitmap? = null
-        private val glide = Spring(0f, Spring.Kind.MOVE, .5f) { invalidate() }
-        private val badge = Spring(0f, Spring.Kind.FAST) { invalidate() }
-        private val press = Spring(1f, Spring.Kind.FAST) { scaleX = it; scaleY = it }
-        private val check = c.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(k.onMain) }
 
-        init {
-            elevation = dpf(3)
-            outlineProvider =
-                object : android.view.ViewOutlineProvider() {
-                    override fun getOutline(v: View, o: android.graphics.Outline) =
-                        o.setRoundRect(0, 0, v.width, v.height, round + dpf(2))
-                }
-        }
+        /** How far down it is, in widths, so it stays there when the size changes. */
+        private val glide = Spring(0f, Spring.Kind.MOVE, .01f) { invalidate() }
+        private val press = Spring(1f, Spring.Kind.FAST) { scaleX = it; scaleY = it }
 
         override fun setPressed(on: Boolean) {
             if (on != isPressed) press.go(if (on) .94f else 1f)
             super.setPressed(on)
         }
 
-        /** The check mark says that a tap is enough to be done. */
-        fun ready(on: Boolean) = badge.go(if (on) 1f else 0f)
-
         fun grow(news: Bitmap?, rest: Bitmap?) {
             news?.let { parts += it }
             if (rest != null) this.rest = rest
-            glide.go(maxOf(0f, tall() - (height - dpf(4))))
+            val tall = all().sumOf { it.height / it.width.toDouble() }.toFloat()
+            val shown = (PictureBar.CARD_H - 20f) / PictureBar.CARD_PIC
+            glide.go(maxOf(0f, tall - shown))
         }
 
         fun top() = glide.go(0f)
 
-        private fun tall(): Float {
-            val w = width - dpf(4)
-            return (parts + listOfNotNull(rest)).sumOf { (it.height * w / it.width).toDouble() }.toFloat()
-        }
+        private fun all() = parts + listOfNotNull(rest)
 
         override fun onDraw(g: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            val e = dpf(2)
-            p.color = k.box
-            g.drawRoundRect(0f, 0f, w, h, round + e, round + e, p)
+            val r = round * w
             shape.rewind()
-            shape.addRoundRect(e, e, w - e, h - e, round, round, Path.Direction.CW)
+            shape.addRoundRect(0f, 0f, w, h, r, r, Path.Direction.CW)
             g.save()
             g.clipPath(shape)
+            p.style = Paint.Style.FILL
             p.alpha = 255
-            if (parts.isEmpty() && rest == null) {
-                val s = (w - 2 * e) / art.width
-                g.drawBitmap(art, null, RectF(e, e, w - e, e + art.height * s), p)
-            } else {
-                var y = e - glide.at
-                for (b in parts + listOfNotNull(rest)) {
-                    val t = b.height * (w - 2 * e) / b.width
-                    if (y < h && y + t > 0) g.drawBitmap(b, null, RectF(e, y, w - e, y + t), p)
-                    y += t
-                }
+            var y = -glide.at * w
+            for (b in all().ifEmpty { listOf(art) }) {
+                val t = b.height * w / b.width
+                if (y < h && y + t > 0) g.drawBitmap(b, null, RectF(0f, y, w, y + t), p)
+                y += t
             }
             g.restore()
-            if (badge.at < .02f) return
-            val r = dpf(16) * badge.at
-            p.color = k.main
-            g.drawCircle(w / 2, h / 2, r, p)
-            val i = (dpf(11) * badge.at).toInt()
-            check.setBounds((w / 2).toInt() - i, (h / 2).toInt() - i, (w / 2).toInt() + i, (h / 2).toInt() + i)
-            check.draw(g)
+            // A white picture still ends somewhere.
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = dpf(1)
+            p.color = fade(k.ink, .14f)
+            val e = dpf(.5f)
+            g.drawRoundRect(e, e, w - e, h - e, r, r, p)
         }
     }
 }
