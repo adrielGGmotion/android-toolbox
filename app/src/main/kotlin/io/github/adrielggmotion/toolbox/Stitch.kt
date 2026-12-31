@@ -189,17 +189,15 @@ class Stitch(
 
     /** Rows the page moved up, 0 when it stands still, -1 when it can't be told. */
     private fun shift(a: Shot, b: Shot, far: Int): Int {
+        if (still(a, b)) return 0
         // Rows that are there once say where they went. Ones that repeat could mean anything.
         val where = HashMap<Long, Int>()
         for (y in 0 until h) if (!a.flat[y]) where.merge(a.sums[y], y) { _, _ -> -1 }
         val votes = IntArray(h)
-        var still = 0
-        var seen = 0
         for (y in 0 until h) {
             if (b.flat[y]) continue
-            seen++
             val was = where[b.sums[y]] ?: continue
-            if (was == y) still++ else if (was > y) votes[was - y]++
+            if (was > y) votes[was - y]++
         }
         // Lists look alike everywhere, so a few equal rows prove nothing. All of what both
         // pictures show has to agree.
@@ -210,17 +208,83 @@ class Stitch(
                 .take(6)
                 .maxByOrNull { agree(a, b, it, where) }
         if (good != null && agree(a, b, good, where) > .3f) return good
-        if (seen == 0 || still > seen * .6f) return 0
-        if (far > 0) {
-            // The page follows the finger, so near that place a smaller match is proof enough.
-            val near = maxOf(1, far - h / 16)..minOf(h - 1, far + h / 40)
-            val best = near.maxByOrNull { votes[it] }
-            if (best != null && votes[best] >= 6 && agree(a, b, best, where) > .12f) return best
-            val soft = rough(a, b)
-            return if (soft in near) soft else -1
-        }
-        return rough(a, b)
+        return pieces(a, b, far)
     }
+
+    /** Nearly every row that has something on it is where it was. */
+    private fun still(a: Shot, b: Shot): Boolean {
+        var all = 0
+        var same = 0
+        for (y in h / 8 until h * 7 / 8) {
+            if (a.flat[y] && b.flat[y]) continue
+            all++
+            if (a.sums[y] == b.sums[y]) same++
+        }
+        return same >= all * .9f
+    }
+
+    /**
+     * Where whole rows don't match, small pieces still do: a wallpaper that stands still behind a
+     * chat, a video, or bubbles that change color on their way. Each piece says on its own how far it
+     * went, and most of the ones that moved have to say the same.
+     */
+    private fun pieces(a: Shot, b: Shot, far: Int): Int {
+        val la = light(a)
+        val lb = light(b)
+        val top = h / 10
+        val end = h * 9 / 10
+        val tall = maxOf(8, h / 90)
+        // The page follows the finger, so it's near that place. Nobody knows it without a finger.
+        val low = if (far > 0) maxOf(1, far - h / 12) else 1
+        val high = if (far > 0) minOf(end - top - tall * 4, far + h / 40) else (end - top) * 3 / 4
+        if (high <= low) return -1
+        val votes = FloatArray(high + 2)
+        var stay = 0
+        var all = 0
+        for (y in top until end - tall step tall) for (c in 0 until PARTS) {
+            // How the light changes from line to line, so a tint over it doesn't matter.
+            var much = 0
+            for (i in 0 until tall) much += abs(step(lb, y + i, c))
+            if (much < tall * 2) continue
+            all++
+            fun off(s: Int, most: Int): Int {
+                var sum = 0
+                var i = 0
+                while (i < tall && sum <= most) {
+                    sum += abs(step(la, y + i + s, c) - step(lb, y + i, c))
+                    i++
+                }
+                return sum
+            }
+            if (off(0, much / 4) <= much / 4) {
+                stay++
+                continue
+            }
+            var best = much * 2 / 5
+            var at = -1
+            for (s in low..minOf(high, end - tall - y)) {
+                val o = off(s, best)
+                if (o < best) {
+                    best = o
+                    at = s
+                }
+            }
+            if (at > 0) votes[at] += 1f
+        }
+        if (all < 12) return -1
+        // One pixel off is the same answer.
+        fun near(s: Int) = votes[s] + votes[s - 1] + votes[s + 1]
+        val best = (low..high).maxByOrNull { near(it) + votes[it] * .1f } ?: return -1
+        val said = near(best)
+        val second = (low..high).filter { abs(it - best) > 3 }.maxOfOrNull { near(it) } ?: 0f
+        val share = said / maxOf(1, all - stay)
+        if (far == 0) return if (said >= 8 && share > .3f) best else -1
+        if (said >= 8 && (share > .1f && said > second * 1.6f || share > .04f && said > second * 6))
+            return best
+        return if (stay > 12 && stay > all * .25f) 0 else -1
+    }
+
+    private fun step(l: IntArray, y: Int, c: Int) = l[y * PARTS + c] - l[(y - 2) * PARTS + c]
 
     /**
      * The part of the rows both show that is the same, once the page has moved by [shift]. Only
@@ -241,40 +305,17 @@ class Stitch(
         return if (all < h / 60) 0f else same / all.toFloat()
     }
 
-    /** Some screens draw the same line a little differently each time. Brightness still tells. */
-    private fun rough(a: Shot, b: Shot): Int {
-        val la = light(a)
-        val lb = light(b)
-        val top = h / 5
-        val end = h * 4 / 5
-        fun off(s: Int): Float {
-            var sum = 0L
-            var n = 0
-            for (y in top until end - s step 3) {
-                if (a.flat[y + s] && b.flat[y]) continue
-                for (c in 0 until PARTS) sum +=
-                    abs(la[(y + s) * PARTS + c] - lb[y * PARTS + c])
-                n += PARTS
-            }
-            return if (n < h / 20 * PARTS / 3) 255f else sum.toFloat() / n
-        }
-        val all = FloatArray(end - top - h / 6) { off(it) }
-        val best = all.indices.minBy { all[it] }
-        val usual = all.sorted()[all.size / 2]
-        return if (all[best] < 2.5f && all[best] < usual * .4f) best else -1
-    }
-
     private fun light(s: Shot): IntArray {
         val out = IntArray(h * PARTS)
         val part = w * 22 / 25 / PARTS
         for (y in 0 until h) for (c in 0 until PARTS) {
             var sum = 0
             var i = s.at + (y * w + w / 25 + c * part) * 4
-            for (x in 0 until part step 4) {
+            for (x in 0 until part step 2) {
                 sum += (s.px[i + 1].toInt() and 255)
-                i += 16
+                i += 8
             }
-            out[y * PARTS + c] = sum / ((part + 3) / 4)
+            out[y * PARTS + c] = sum * 2 / part
         }
         return out
     }
@@ -306,12 +347,31 @@ class Stitch(
             y++
         }
         if (h - start > length) best = h
-        // Nothing is exactly the same, so cut in the middle of what both show.
-        if (best < 0 || length == 0 && best != h) best = (low + h * 4 / 5) / 2
+        // Hardly a row is exactly the same, so cut where the two look most alike.
+        if (best < 0 || length < h / 30) best = alike(a, b, shift, low)
         return best.coerceIn(low.coerceAtMost(h), h)
     }
 
+    private fun alike(a: Shot, b: Shot, shift: Int, low: Int): Int {
+        val la = light(a)
+        val lb = light(b)
+        val tall = h / 60
+        val end = h * 9 / 10
+        val off = LongArray(h + 1) // Added up, so any piece of it is one step.
+        for (y in 0 until h) {
+            var sum = 0
+            if (y in low until end)
+                for (c in 0 until PARTS) sum += abs(la[y * PARTS + c] - lb[(y - shift) * PARTS + c])
+            off[y + 1] = off[y] + sum
+        }
+        val mid = (low + end) / 2
+        // Of places that are as good as each other, the one in the middle.
+        return (low + tall until end - tall).minByOrNull {
+            off[it + tall] - off[it - tall] + abs(it - mid) * 2L * PARTS * tall / h
+        } ?: mid
+    }
+
     private companion object {
-        const val PARTS = 16
+        const val PARTS = 24
     }
 }

@@ -179,19 +179,22 @@ class ShotActivity : Screen() {
         root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         val k = BarColors(c)
         fun key(icon: Int, label: String, click: () -> Unit) =
-            IconKey(this, icon, label, Color.TRANSPARENT, c.ink) { click() }
+            IconKey(this, icon, label, k.box, k.ink) { click() }
         undo = key(R.drawable.ic_undo, "Undo") { view.undo() }
         redo = key(R.drawable.ic_redo, "Redo") { view.redo() }
+        fun group(vararg v: View) = KeyGroup(this, 0).also { g -> v.forEach { g.addView(it) } }
         top = row {
             addView(key(R.drawable.ic_close, "Close") { leave() })
             addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(undo)
-            addView(redo)
+            addView(group(undo, redo), LinearLayout.LayoutParams(WRAP, WRAP))
             addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(key(R.drawable.ic_delete, "Delete") { remove() })
-            addView(key(R.drawable.ic_save, "Save") { save() })
             addView(
-                IconKey(this@ShotActivity, R.drawable.ic_share, "Share", c.main, c.onMain, 64) { share() }
+                group(
+                    key(R.drawable.ic_delete, "Delete") { remove() },
+                    key(R.drawable.ic_save, "Save") { save() },
+                    IconKey(this@ShotActivity, R.drawable.ic_share, "Share", c.main, c.onMain, 64) { share() },
+                ),
+                LinearLayout.LayoutParams(WRAP, WRAP),
             )
         }
         root.addView(top, FrameLayout.LayoutParams(FILL, WRAP, Gravity.TOP))
@@ -748,7 +751,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                 else dpf(3) / scale
             clip.addRoundRect(frame, r, r, Path.Direction.CW)
             g.clipPath(clip)
-        }
+        } else g.clipRect(whole)
         g.drawBitmap(b, null, whole, p)
         // Some lines are see-through, so each is drawn once and in order.
         for (s in now.strokes) s.draw(g, line, cover)
@@ -854,20 +857,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                     m.mapRect(r)
                     ox = (if (grab and 4 != 0) r.right else r.left) - e.x
                     oy = (if (grab and 8 != 0) r.bottom else r.top) - e.y
-                } else {
-                    val q = to(e)
-                    stroke =
-                        Stroke(
-                            Path().apply {
-                                moveTo(q[0], q[1])
-                                lineTo(q[0] + .1f, q[1])
-                            },
-                            ink,
-                            thick * whole.width(),
-                            pen,
-                        )
-                    invalidate()
-                }
+                } else start(e, pen)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 // Two fingers move the picture. A line that had just begun was never meant.
@@ -890,6 +880,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                     y += py - oy
                     place()
                 } else if (pen == null) pull(e)
+                else if (stroke == null) start(e, pen!!)
                 else {
                     val q = to(e)
                     val o = floatArrayOf(px, py).also { back.mapPoints(it) }
@@ -925,6 +916,19 @@ class EditView(c: Context, private val k: Colors) : View(c) {
             }
         }
         return true
+    }
+
+    /** A line begins where the finger is on the picture, and not beside it. */
+    private fun start(e: MotionEvent, pen: Pen) {
+        val q = to(e)
+        if (!frame.contains(q[0], q[1])) return
+        px = e.x
+        py = e.y
+        val line = Path()
+        line.moveTo(q[0], q[1])
+        line.lineTo(q[0] + .1f, q[1])
+        stroke = Stroke(line, ink, thick * whole.width(), pen)
+        invalidate()
     }
 
     private fun middle(e: MotionEvent) {
@@ -1380,20 +1384,21 @@ fun Page.shotTool() {
             val y = h - 9 * u
             val k = BarColors(c)
             p.color = k.box
-            g.drawRoundRect(9 * u, y - 20 * u, 91 * u, y, 10 * u, 10 * u, p)
+            g.drawRoundRect(6.7f * u, y - 20 * u, 93.3f * u, y, 10 * u, 10 * u, p)
             p.color = c.bg
-            g.drawRoundRect(14.5f * u, y - 17.2f * u, 25.7f * u, y - 2.8f * u, 1.6f * u, 1.6f * u, p)
+            g.drawRoundRect(10.6f * u, y - 17.2f * u, 21.7f * u, y - 2.8f * u, 1.6f * u, 1.6f * u, p)
             p.color = fade(c.soft, .55f)
             for (i in 0..2) {
                 val t = y - (14.6f - 4 * i) * u
-                g.drawRoundRect(16.4f * u, t, (if (i == 2) 21 else 24) * u, t + 1.8f * u, u, u, p)
+                g.drawRoundRect(12.5f * u, t, (if (i == 2) 17 else 20) * u, t + 1.8f * u, u, u, p)
             }
-            p.color = k.main
-            g.drawRoundRect(43 * u, y - 16 * u, 61 * u, y - 4 * u, 6 * u, 6 * u, p)
-            p.color = k.onMain
-            g.drawCircle(52 * u, y - 10 * u, 2.4f * u, p)
-            p.color = k.ink
-            for (x in listOf(35f, 69f, 82f)) g.drawCircle(x * u, y - 10 * u, 2.4f * u, p)
+            for ((i, x) in listOf(24.4f to 37.8f, 40f to 60f, 62.2f to 75.6f, 77.8f to 91.1f).withIndex()) {
+                val r = minOf(x.second - x.first, 15.6f) / 2 * u
+                p.color = if (i == 1) k.main else k.picked
+                g.drawRoundRect(x.first * u, y - 17.8f * u, x.second * u, y - 2.2f * u, r, r, p)
+                p.color = if (i == 1) k.onMain else k.onPicked
+                g.drawCircle((x.first + x.second) / 2 * u, y - 10 * u, 2.2f * u, p)
+            }
         }
     hero(phone, 200)
     live { phone.invalidate() }
@@ -1425,7 +1430,7 @@ fun Page.shotTool() {
         "The arrows go down one step for each press, or keep going while you hold them. Tap the check mark when you have enough."
     )
     note(
-        "Scrolling can't work in games, maps and video feeds, or in apps that don't allow screenshots. When a page changes too much, it stops and you keep what it has. Android's own Settings hide the bar."
+        "Scrolling can't work in games, maps and video feeds, or in apps that don't allow screenshots. When a page turns into another one, it stops and you keep what it has. Android's own Settings hide the bar."
     )
     how(
         "Android says when any picture is new, and the shell then looks for a fresh file in the screenshot folders. To go down, it drags the page, takes pictures and joins the rows that match. A long picture is written row by row, so it takes little memory."

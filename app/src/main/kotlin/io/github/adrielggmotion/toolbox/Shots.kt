@@ -130,7 +130,7 @@ object Shots {
     }
 
     fun offer(s: ShotFile) {
-        val art = thumb(s.copy, dp(PictureBar.CARD_PIC), dp(PictureBar.CARD_H)) ?: return
+        val art = thumb(s.copy, dp(PictureBar.CARD_PIC), dp(PictureBar.CARD_PIC_H)) ?: return
         Work.ui {
             bar?.close()
             bar = ShotBar(s, art, cfg.int("stay", 6)).also { it.show() }
@@ -405,9 +405,9 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private val k = BarColors(c)
     private val picture = Picture(app, art, k)
     private val row = PictureBar(app, k, picture)
-    private val more = arrows(k.main, k.onMain)
+    private val more = arrows(k.main, k.onMain, 56)
     private val done =
-        IconKey(app, R.drawable.ic_check, "Done", k.picked, k.onPicked) { finish() }
+        IconKey(app, R.drawable.ic_check, "Done", k.picked, k.onPicked, 56, KeySize.MEDIUM) { finish() }
     private val body = FrameLayout(app)
     private val wide = minOf(ScreenLook.size().x, dp(400))
     private var window: GhostWindow? = null
@@ -425,6 +425,8 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private var mode = Mode.IDLE
         set(v) {
             field = v
+            // While it looks for the next part, the arrows are a shape that keeps changing.
+            more.busy = v == Mode.WORK
             free = android.os.SystemClock.uptimeMillis() + 300
         }
 
@@ -446,8 +448,18 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     }
 
     /** One press is one step. It goes on for as long as the finger stays. */
-    private fun arrows(box: Int, ink: Int) =
-        IconKey(app, R.drawable.ic_keyboard_double_arrow_down, "Scroll down", box, ink) { down() }
+    private fun arrows(box: Int, ink: Int, wide: Int) =
+        IconKey(
+                app,
+                R.drawable.ic_keyboard_double_arrow_down,
+                "Scroll down",
+                box,
+                ink,
+                wide,
+                KeySize.MEDIUM,
+            ) {
+                down()
+            }
             .apply {
                 setOnLongClickListener {
                     held = true
@@ -476,13 +488,13 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     }
 
     private fun plain(icon: Int, label: String, click: () -> Unit) =
-        IconKey(app, icon, label, Color.TRANSPARENT, k.ink) { click() }
+        IconKey(app, icon, label, k.picked, k.onPicked, 48, KeySize.MEDIUM) { click() }
 
     private fun actions() {
         mode = Mode.IDLE
         val keys =
             listOf(
-                IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
+                IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 72, KeySize.MEDIUM) { edit() },
                 plain(R.drawable.ic_share, "Share") {
                     Shots.share(app, shot.copy)
                     close(clean = false)
@@ -490,19 +502,20 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
                 plain(R.drawable.ic_delete, "Delete") { remove() },
             )
         // A long one is as long as it gets.
-        val first = if (shot.uri == null) listOf(arrows(Color.TRANSPARENT, k.ink)) else listOf()
+        val first = if (shot.uri == null) listOf(arrows(k.picked, k.onPicked, 48)) else listOf()
         row.fill(*(first + keys).toTypedArray())
     }
 
     private fun words(s: String) =
         TextView(app).apply {
             text = s
-            textSize = 14f
+            textSize = 16f
             typeface = Fonts.of(600)
             setTextColor(k.ink)
-            maxWidth = wide - dp(60 + 64 + 8 + 24)
+            layoutParams = android.view.ViewGroup.LayoutParams(-2, -2)
+            maxWidth = wide - dp(14 + 40 + 10 + 8 + 72 + 8)
             maxLines = 3
-            setPadding(dp(8), 0, dp(12), 0)
+            setPadding(dp(4), 0, dp(8), 0)
         }
 
     private fun edit() {
@@ -539,7 +552,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
         picture.animate().alpha(.35f).setDuration(150).start()
         row.fill(
             words("Deleted"),
-            IconKey(app, R.drawable.ic_undo, "Undo", k.main, k.onMain, 64) {
+            IconKey(app, R.drawable.ic_undo, "Undo", k.main, k.onMain, 72, KeySize.MEDIUM) {
                 delete = null
                 picture.animate().alpha(1f).setDuration(150).start()
                 actions()
@@ -552,7 +565,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private fun note(s: String) {
         row.fill(
             words(s),
-            IconKey(app, R.drawable.ic_check, "OK", k.main, k.onMain) {
+            IconKey(app, R.drawable.ic_check, "OK", k.main, k.onMain, 72, KeySize.MEDIUM) {
                 actions()
                 wait()
             },
@@ -571,6 +584,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
                 enough = false
                 done.paint(k.picked, k.onPicked)
                 more.paint(k.main, k.onMain)
+                row.lean(true)
                 row.card(true)
                 Shots.scroll(this)
             }
@@ -583,7 +597,6 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
             Mode.WORK -> again = true
             Mode.END -> return finish()
         }
-        more.dip()
     }
 
     /** The shell went down one step, or it can't. */
@@ -594,7 +607,8 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
             mode = Mode.END
             if (enough) return finish()
             // Nothing more to scroll, so the check mark is the one to press.
-            more.paint(Color.TRANSPARENT, fade(k.ink, .38f))
+            more.paint(fade(k.ink, .1f), fade(k.ink, .38f))
+            row.lean(false)
             done.paint(k.main, k.onMain)
             return
         }
@@ -744,7 +758,7 @@ class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
             news?.let { parts += it }
             if (rest != null) this.rest = rest
             val tall = all().sumOf { it.height / it.width.toDouble() }.toFloat()
-            val shown = (PictureBar.CARD_H - 20f) / PictureBar.CARD_PIC
+            val shown = PictureBar.CARD_PIC_H / PictureBar.CARD_PIC.toFloat()
             glide.go(maxOf(0f, tall - shown))
         }
 
