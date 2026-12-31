@@ -79,12 +79,14 @@ class ScreenEngine {
         } else {
             // Nothing to compare when a filter is already on, so the way that is on just goes on.
             val clean = s.getBoolean(CLEAN_FILTERS)
-            // Only the copy stays out of screenshots, so it gets its try when that is wanted.
+            // Only the copy stays out of screenshots, so it gets its try when that is wanted. When
+            // it isn't anymore, the area gets its turn again.
+            fun before(a: String, b: String) = order.indexOf(a) in 0 until order.indexOf(b)
             val now = used?.takeIf { u ->
                 u.id in order &&
-                    !(clean &&
-                        u.id == AREA &&
-                        order.indexOf(COPY).let { it >= 0 && it < order.indexOf(AREA) })
+                    !(clean && u.id == AREA && before(COPY, AREA)) &&
+                    !(!clean && u.id == COPY && before(AREA, COPY)) &&
+                    !(u === copy && skipDisplay && !copy.fromArea)
             }
             if (now != null && attempt(log, now.id) { now.color(color, clean) } == null) {
                 answer.putString(WAY, now.id)
@@ -383,6 +385,7 @@ class ScreenEngine {
                 attempt(log, id) { w.color(red, true) }
                 Thread.sleep(250)
                 val hidden = Shot.take()
+                out.append("copy_glass=").append(glass()).append('\n')
                 out.append("copy_hidden=")
                     .append(
                         if (before == null || hidden == null) "no picture"
@@ -446,6 +449,27 @@ class ScreenEngine {
             .append('\n')
         stop()
         return out.toString()
+    }
+
+    /**
+     * What Android sends to the glass, for the report: how many layers, and how many of them it
+     * paints itself, which it does for changed colors. No names, because they'd tell which apps are
+     * open.
+     */
+    private fun glass(): String {
+        val p = ProcessBuilder("dumpsys", "SurfaceFlinger").redirectErrorStream(true).start()
+        p.outputStream.close()
+        val mine =
+            p.inputStream.bufferedReader().useLines { l ->
+                l.dropWhile { "toInternalDisplay=true" !in it }
+                    .drop(1)
+                    .takeWhile { "layerFilter=" !in it }
+                    .filter { "- Output Layer" in it || "forceClientComposition=" in it }
+                    .map { if ("- Output" in it) "layer" else if ("=true" in it) "own" else "" }
+                    .toList()
+            }
+        p.destroy()
+        return "${mine.count { it == "own" }} of ${mine.count { it == "layer" }} layers changed"
     }
 
     /** Did the screen turn into what the filter should give? */

@@ -79,7 +79,7 @@ object Report {
         line("Screen: ${m.joinToString(" ")}")
         line("")
         line(
-            "Out of screenshots: wanted ${ScreenLook.clean}, copy ${ScreenLook.verdict("hidden") ?: "not checked"}, display copy ${ScreenLook.verdict("display") ?: "fine so far"}"
+            "Out of screenshots: wanted ${ScreenLook.clean}, copy ${ScreenLook.verdict("hidden") ?: "not checked"}, display copy ${ScreenLook.verdict("display") ?: "fine so far"}, seen by eye ${ScreenLook.eyes ?: "not asked"}"
         )
         line(
             "Filters now: " +
@@ -171,7 +171,11 @@ fun Page.filterCheck() {
     fun show() {
         state.removeAllViews()
         row("On the screen itself", "Exact colors, the status bar too", found["area"])
-        row("On a live copy", "Exact colors, a bit more work for the phone", found["copy"])
+        row(
+            "On a live copy",
+            "Exact colors, a bit more work for the phone",
+            if (ScreenLook.eyes == "no") "${ScreenEngine.UNSURE} not seen" else found["copy"],
+        )
         if (found["root"] != null || Shell.uid == 0)
             row("In the screen driver", "Best of all, needs root", found["root"])
         row("Pixel dots", "As a layer above everything", found["dots"])
@@ -273,14 +277,126 @@ fun Page.filterCheck() {
 fun Page.cleanFilters() {
     toggle(
         "Keep filters out of screenshots",
-        "Uses a live copy of the screen. The phone draws it twice then, so it can cost a little battery.",
-        { ScreenLook.clean },
+        "Uses a live copy of the screen, which costs a little battery. Not every phone shows it, so you look first.",
+        { ScreenLook.hides },
     ) {
-        ScreenLook.clean = it
-        io {
+        if (it) Look.ask(a)
+        else {
+            ScreenLook.clean = false
+            io {
+                Held.resume()
+                Bus.changed()
+            }
+        }
+    }
+}
+
+/**
+ * Asks if the hidden copy can be seen. There are two ways to make it, and the first may be the only
+ * one that fails. Without an answer the filter goes back to the screen itself, where it's sure to
+ * show.
+ */
+object Look {
+    private const val SECONDS = 12
+    private const val TRY = "red"
+
+    fun ask(a: Screen) {
+        if (ScreenLook.trial != null) return
+        if (!Shell.ready) return a.say(Shell.needText())
+        val pick = ScreenLook.pick
+        val clean = ScreenLook.clean
+        // Without a filter there's nothing to look at.
+        val lent = Held.all().none { it in ScreenLook.colors }
+
+        fun end(seen: String?) = Work.io {
+            ScreenLook.trial = null
+            ScreenLook.eyes = seen ?: "no"
+            if (seen == null) {
+                ScreenLook.pick = pick
+                ScreenLook.clean = clean
+            }
+            if (lent) Held.turn(TRY, false)
             Held.resume()
             Bus.changed()
+            Bus.say(
+                if (seen == null) "This phone can't hide it. The filter is back where you see it."
+                else "It stays out of screenshots now"
+            )
         }
+
+        fun step(copy: String) {
+            Work.io {
+                ScreenLook.trial = copy
+                ScreenLook.pick = "auto"
+                ScreenLook.clean = true
+                if (lent && copy == ScreenLook.DISPLAY) Held.turn(TRY, true) else Held.resume()
+                val there = ScreenLook.how.values.any { it == ScreenLook.How.COPY }
+                Work.ui {
+                    fun next() = if (copy == ScreenLook.DISPLAY) step(ScreenLook.FROM_AREA) else end(null)
+                    if (!there) next()
+                    else if (a.isFinishing || a.isDestroyed) end(null)
+                    else question(a, copy) { if (it) end(copy) else next() }
+                }
+            }
+        }
+        step(ScreenLook.DISPLAY)
+    }
+
+    private fun question(a: Screen, copy: String, done: (Boolean) -> Unit) {
+        var open = true
+        var left = SECONDS
+        lateinit var number: android.widget.TextView
+        val d =
+            a.sheet { close ->
+                fun say(yes: Boolean) {
+                    if (!open) return
+                    open = false
+                    close()
+                    done(yes)
+                }
+                addView(
+                    a.text(
+                        if (copy == ScreenLook.DISPLAY) "Do you see the filter?"
+                        else "And now, do you see it?",
+                        24,
+                        700,
+                    )
+                )
+                number = a.text("", 16, 400, a.c.soft)
+                wide(number, 8)
+                wide(
+                    a.row {
+                        addView(
+                            a.button("No", R.drawable.ic_close) { say(false) },
+                            LinearLayout.LayoutParams(0, WRAP, 1f),
+                        )
+                        addView(
+                            a.button("I see it", R.drawable.ic_check, Screen.Style.MAIN) {
+                                say(true)
+                            },
+                            LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(10) },
+                        )
+                    },
+                    20,
+                )
+            }
+        val tick =
+            object : Runnable {
+                override fun run() {
+                    if (!open) return
+                    number.text = "If the colors look normal, it's no. Goes back in $left."
+                    if (left-- > 0) number.postDelayed(this, 1000) else d.dismiss()
+                }
+            }
+        // The sheet's own dark veil would look like a filter.
+        d.window?.setDimAmount(0f)
+        d.setOnDismissListener {
+            if (open) {
+                open = false
+                done(false)
+            }
+        }
+        tick.run()
     }
 }
 
