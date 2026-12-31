@@ -10,6 +10,7 @@ import android.graphics.PixelFormat
 import android.graphics.Shader
 import android.hardware.HardwareBuffer
 import android.os.Bundle
+import android.view.Display
 import android.view.SurfaceControl
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -90,12 +91,14 @@ class ScreenEngine {
             } else {
                 used?.stop()
                 used = null
+                val unseen = ArrayList<Way>()
                 val tries = ArrayDeque(order.toList())
                 while (tries.isNotEmpty()) {
                     val id = tries.removeFirst()
                     val w = way(id) ?: continue
                     val check = id !in sure && w.visibleInShots
-                    val before = if (check) Shot.take() else null
+                    // With the screen off every picture is the same, and that proves nothing.
+                    val before = if (check && lit()) Shot.take() else null
                     val failed = attempt(log, id) { w.color(color, !check && clean) }
                     if (failed != null) {
                         w.stop()
@@ -119,6 +122,7 @@ class ScreenEngine {
                         if (verdict.first == BAD) {
                             w.stop()
                             answer.putString(SAID, "The colors didn't change")
+                            unseen += w
                             continue
                         }
                         if (clean && id == COPY) {
@@ -143,6 +147,20 @@ class ScreenEngine {
                     answer.putString(WAY, id)
                     answer.remove(SAID)
                     break
+                }
+                // A picture can miss what eyes see. So when Android said yes and only the picture
+                // says no, the filter stays on.
+                val kept = unseen.firstOrNull { it === area } ?: unseen.firstOrNull()
+                if (used == null && kept != null) {
+                    if (attempt(log, kept.id) { kept.color(color, clean) } == null) {
+                        used = kept
+                        answer.putString(WAY, kept.id)
+                        answer.remove(SAID)
+                        log += "${kept.id}: kept on, the picture may be wrong"
+                    }
+                    // Nothing was learned about this phone, so nothing is remembered.
+                    for (w in unseen) answer.putString("verdict_${w.id}", UNSURE)
+                    answer.remove("verdict_display")
                 }
             }
         }
@@ -242,11 +260,21 @@ class ScreenEngine {
         }
     }
 
-    private fun screen(): Glass {
+    private fun displayInfo(): Any {
         val g = Class.forName("android.hardware.display.DisplayManagerGlobal")
-        val i =
-            g.getMethod("getDisplayInfo", Int::class.java)
-                .invoke(g.getMethod("getInstance").invoke(null), 0)!!
+        return g.getMethod("getDisplayInfo", Int::class.java)
+            .invoke(g.getMethod("getInstance").invoke(null), 0)!!
+    }
+
+    private fun lit() =
+        try {
+            displayInfo().let { it.javaClass.getField("state").getInt(it) } == Display.STATE_ON
+        } catch (_: Exception) {
+            true
+        }
+
+    private fun screen(): Glass {
+        val i = displayInfo()
         fun n(f: String) = i.javaClass.getField(f).getInt(i)
         return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
     }

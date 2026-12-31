@@ -418,14 +418,17 @@ object ScreenLook {
         home.edit().putString("filter_$way", "$v@$here").apply()
     }
 
-    /** The ways worth trying on this phone, best first. */
+    /**
+     * The ways to try on this phone, best first. One that failed before goes last, but it still
+     * gets its turn: the reason may be gone.
+     */
     private fun order(): List<String> =
         when (val p = pick) {
             "auto" ->
                 (if (Shell.uid == 0) listOf(ScreenEngine.ROOT) else emptyList()) +
                     (if (clean) listOf(ScreenEngine.COPY, ScreenEngine.AREA)
                         else listOf(ScreenEngine.AREA, ScreenEngine.COPY))
-                        .filter { verdict(it) != ScreenEngine.BAD }
+                        .sortedBy { verdict(it) == ScreenEngine.BAD }
             "setting",
             "window" -> emptyList()
             else -> listOf(p)
