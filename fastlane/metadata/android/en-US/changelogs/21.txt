@@ -1,0 +1,3 @@
+The first public release: 134 small tools for your phone in one app.
+
+It was tried on a Galaxy A55 with Android 17 and on an Android 16 emulator. If a tool doesn't work on your phone, tell me on GitHub.

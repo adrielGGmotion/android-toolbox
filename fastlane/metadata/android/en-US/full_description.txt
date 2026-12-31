@@ -1,0 +1,31 @@
+A toolbox for your phone. Filters over the whole screen, hidden settings, sound, network, apps, battery and a few tricks, with a look that follows your colors.
+
+What you turn on hangs from an outlet on the first page. One switch turns all of it off.
+
+<b>Some of what's inside</b>
+<ul>
+<li>Color looks over every app: red light for the night, E-ink, blueprint, old terminals</li>
+<li>An equalizer for everything that plays</li>
+<li>Volume tricks: press a pattern on the volume buttons to skip a song or turn on the flashlight</li>
+<li>App lock, with your finger or PIN</li>
+<li>Refresh rate, display size, resolution and text size</li>
+<li>Freeze apps, limit them in the background, or see what they are made of</li>
+<li>A screen recorder, a QR maker, a ruler, a level and rain sounds to sleep to</li>
+<li>Rules that turn tools on by themselves, and quick settings tiles</li>
+</ul>
+
+<b>Shizuku</b>
+About half of the tools need <a href="https://shizuku.rikka.app">Shizuku</a>, a free app that lets others use the settings a computer can reach. Each page says if it needs it. You don't need root.
+
+<b>Stuck?</b>
+Press Volume Up, Up, Down, Up, and everything goes back to how it was.
+
+<b>Private</b>
+The app has no internet permission. No ads and no trackers.
+
+<b>Good to know</b>
+<ul>
+<li>It's new. It was tried on a Galaxy A55 with Android 17 and on an Android 16 emulator, so some tools may not work on your phone.</li>
+<li>App lock stops curious people, not someone who knows Android well.</li>
+<li>Tap Unplug everything in Settings before you uninstall. Android won't put changed settings back by itself.</li>
+</ul>

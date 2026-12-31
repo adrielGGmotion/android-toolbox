@@ -15,10 +15,10 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 GitHub builds every push. For a release:
 
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` and in `tools/build.sh`.
-2. Write what's new in `docs/releases/`, in a file named like the version.
+2. Write what's new in `docs/releases/`, in a file named like the version, and a short one for F-Droid in `fastlane/metadata/android/en-US/changelogs/`, named like the `versionCode` and with 500 characters at most.
 3. On GitHub, open **Actions**, **Release**, and press **Run workflow**.
 
-It takes my newest GitHub photo for the "Made by" card, builds the app from its source, signs it, and puts the APK and its SHA-256 in a draft release. The draft stays hidden until someone publishes it, and publishing makes the tag.
+It takes my newest GitHub photo for the "Made by" card, saves it in the source if it changed, builds the app from its source, signs it, and puts the APK and its SHA-256 in a draft release. The draft stays hidden until someone publishes it, and publishing makes the tag.
 
 It needs four repository secrets:
 
@@ -35,3 +35,7 @@ base64 -w0 release.keystore
 ```
 
 Keep a copy of the keystore somewhere safe. Without it, no update can be installed over the app.
+
+## F-Droid
+
+The texts and pictures for F-Droid are in `fastlane/metadata/android/en-US`. F-Droid builds each version from its tag and compares it with the APK of the release, so the two must be the same.

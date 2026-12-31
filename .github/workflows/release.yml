@@ -26,20 +26,32 @@ jobs:
           if [ ! -f "docs/releases/$version.md" ]; then
             echo "::error::Write what's new in docs/releases/$version.md first."; exit 1
           fi
+          code=$(sed -n 's/.*versionCode = //p' app/build.gradle.kts)
+          if [ ! -f "fastlane/metadata/android/en-US/changelogs/$code.txt" ]; then
+            echo "::error::Write a short version for F-Droid in fastlane/metadata/android/en-US/changelogs/$code.txt first."; exit 1
+          fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "APK=android-toolbox-$version.apk" >> "$GITHUB_ENV"
 
-      # The app has no internet permission, so its "Made by" photo is refreshed here.
+      # The app has no internet permission, so its "Made by" photo is refreshed here. A new photo is
+      # saved in the source first, so anyone who builds this version gets the same app.
       - name: Get my newest GitHub photo
         run: |
           me=app/src/main/res/drawable-nodpi/me.jpg
           if curl -fsSL --max-time 30 --retry 2 -o "$RUNNER_TEMP/me" "https://github.com/adrielGGmotion.png?size=460" \
             && file --brief --mime-type "$RUNNER_TEMP/me" | grep -qE '^image/(jpeg|png)$'; then
-            mv "$RUNNER_TEMP/me" "$me"
+            if ! cmp -s "$RUNNER_TEMP/me" "$me"; then
+              mv "$RUNNER_TEMP/me" "$me"
+              git config user.name "Adriel"
+              git config user.email "200536612+adrielGGmotion@users.noreply.github.com"
+              git commit -m "Take my newest GitHub photo" "$me"
+              git push origin "HEAD:$GITHUB_REF_NAME"
+            fi
           else
             echo "::warning::GitHub didn't give the photo, so the one in the source is used."
           fi
           sha256sum "$me"
+          echo "SOURCE=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Get the signing key
         env:
@@ -79,7 +91,7 @@ jobs:
 
       - name: Make a draft release
         run: |
-          gh release create "v$VERSION" "$APK" "$APK.sha256" --draft --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" "$APK" "$APK.sha256" --draft --target "$SOURCE" \
             --title "Android Toolbox $VERSION" --notes-file "docs/releases/$VERSION.md"
 
       - name: Remove the signing key
