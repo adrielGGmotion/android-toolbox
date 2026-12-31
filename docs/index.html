@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Nothing may load from anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'">
+<title>Android Toolbox: 134 phone tools, no root needed</title>
+<meta name="description" content="134 small tools for Android in one free, open source app: screen filters, app lock, equalizer, volume tricks and more. No root, no internet, no ads, no trackers.">
+<link rel="canonical" href="https://toolbox.adriel.men/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffe59a" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1604" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="Android Toolbox: 134 phone tools, no root needed">
+<meta property="og:site_name" content="Android Toolbox">
+<meta property="og:description" content="134 small tools for Android in one free, open source app: screen filters, app lock, equalizer, volume tricks and more. No root, no internet, no ads, no trackers.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://toolbox.adriel.men/">
+<meta property="og:image" content="https://toolbox.adriel.men/site/share.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Android Toolbox, with tools plugged into an outlet">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Android Toolbox",
+  "description": "134 small tools for Android in one free, open source app: screen filters, app lock, equalizer, volume tricks and more. No root, no internet, no ads, no trackers.",
+  "url": "https://toolbox.adriel.men/",
+  "image": "https://toolbox.adriel.men/site/icon.png",
+  "screenshot": "https://toolbox.adriel.men/site/home-light.webp",
+  "operatingSystem": "Android 12 or newer",
+  "applicationCategory": "UtilitiesApplication",
+  "downloadUrl": "https://github.com/adrielGGmotion/android-toolbox/releases/latest",
+  "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "author": { "@type": "Person", "name": "Adriel", "url": "https://github.com/adrielGGmotion" },
+  "sameAs": "https://github.com/adrielGGmotion/android-toolbox"
+}
+</script>
+<link rel="icon" href="site/icon.svg" type="image/svg+xml">
+<link rel="preload" href="site/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site/style.css">
+<script src="site/script.js" defer></script>
+<script src="site/toys.js" defer></script>
+<noscript><style>.panel[hidden] { display: block !important; } .try, .live { display: none !important; }</style></noscript>
+</head>
+<body>
+<!-- looks -->
+<svg class="looks" width="0" height="0" aria-hidden="true">
+<filter id="look-red" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.2126 0.7152 0.0722 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0"/></filter>
+<filter id="look-ink" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.1584 0.5328 0.05379 0 0.015 0.1541 0.5185 0.05234 0 0.015 0.1397 0.4699 0.04744 0 0.013 0 0 0 1 0"/></filter>
+<filter id="look-blue" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="-0.1816 -0.6108 -0.06166 0 0.86 -0.1903 -0.6401 -0.06462 0 0.94 -0.1552 -0.5221 -0.05271 0 1 0 0 0 1 0"/></filter>
+<filter id="look-blue-dark" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.1816 0.6108 0.06166 0 0.006 0.1903 0.6401 0.06462 0 0.045 0.1552 0.5221 0.05271 0 0.27 0 0 0 1 0"/></filter>
+<filter id="look-green" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="-0.02083 -0.07009 -0.007076 0 0.1 -0.21 -0.7066 -0.07133 0 1 -0.03338 -0.1123 -0.01134 0 0.16 0 0 0 1 0"/></filter>
+<filter id="look-green-dark" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.02083 0.07009 0.007076 0 0.002 0.21 0.7066 0.07133 0 0.012 0.03338 0.1123 0.01134 0 0.003 0 0 0 1 0"/></filter>
+<filter id="look-sepia" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.2083 0.7009 0.07076 0 0.02 0.168 0.565 0.05704 0 0.01 0.1097 0.369 0.03726 0 0.004 0 0 0 1 0"/></filter>
+<filter id="look-pocket" color-interpolation-filters="linearRGB" x="-.5" y="-.5" width="2" height="2"><feColorMatrix values="0.0691 0.2324 0.02346 0 0.005 0.0978 0.329 0.03321 0 0.04 0.0002126 0.0007152 7.22e-05 0 0.005 0 0 0 1 0"/></filter>
+</svg>
+<!-- /looks -->
+
+<header class="bar">
+  <a class="name" href="#top"><img src="site/icon.svg" width="44" height="44" alt="">Android Toolbox</a>
+  <nav>
+    <a href="#tools">Tools</a>
+    <a href="#start">Install</a>
+    <a href="https://github.com/adrielGGmotion/android-toolbox"><svg><use href="site/icons.svg#github"/></svg>GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="words">
+      <h1>Android Toolbox</h1>
+      <p>134 small tools for your phone, in one app.</p>
+      <a class="download" href="https://github.com/adrielGGmotion/android-toolbox/releases/latest">
+        <span><svg class="shape"><use href="site/icons.svg#cookie"/></svg><svg><use href="site/icons.svg#download"/></svg></span>Download</a>
+      <small>Android 12 or newer</small>
+    </div>
+    <div class="stage">
+      <svg class="cookie" viewBox="0 0 100 100" aria-hidden="true"><use href="site/icons.svg#cookie"/></svg>
+      <img class="phone back left" src="site/equalizer.webp" width="600" height="1300" alt="The Equalizer page, in orange">
+      <picture><source srcset="site/volume-tricks-dark.webp" media="(prefers-color-scheme: dark)"><img class="phone back right" src="site/volume-tricks.webp" width="600" height="1300" alt="The Volume tricks page, in green"></picture>
+      <picture><source srcset="site/home-dark.webp" media="(prefers-color-scheme: dark)"><img class="phone front" src="site/home-light.webp" width="600" height="1300" alt="The first screen of the app, with tools plugged into an outlet"></picture>
+    </div>
+  </section>
+
+  <section class="outlet" aria-labelledby="plug">
+    <div class="head">
+      <h2 id="plug">Go on, plug one in</h2>
+      <p>These looks come from the app. Here they change this page.</p>
+    </div>
+    <div class="reel"><div class="strip">
+      <button class="rocker" type="button" aria-pressed="false" aria-label="Outlet" disabled><span><i></i><i></i></span></button>
+<!-- outlet -->
+<button class="socket" type="button" aria-pressed="false" data-look="red"><span>Red lamp</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 77 80 61 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#bedtime" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="ink"><span>E-ink</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 17 80 33 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#menu_book" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="blue"><span>Blueprint</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 77 80 61 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#architecture" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="green"><span>Green terminal</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 17 80 33 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#terminal" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="sepia"><span>Old photo</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 77 80 61 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#photo_camera" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="pocket"><span>Pocket console</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 17 80 33 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#sports_esports" x="24" y="16" width="26" height="26"/></svg></span></button>
+<button class="socket" type="button" aria-pressed="false" data-look="dots"><span>Pixel dots</span><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg><span class="plug"><svg class="cable" viewBox="0 0 94 190"><path d="M47 0C47 40 77 80 61 190"/></svg><svg class="body" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#grid_on" x="24" y="16" width="26" height="26"/></svg></span></button>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<span class="socket empty"><svg class="hole" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg></span>
+<!-- /outlet -->
+    </div></div>
+  </section>
+
+  <section class="looks-band">
+    <div class="head">
+      <h2>Give the whole screen another look</h2>
+      <p>E-ink for reading, red light for the night, an old terminal for fun. They are real filters over every app, and they can stay out of your screenshots.</p>
+    </div>
+    <div class="fan">
+      <img loading="lazy" src="site/look-blueprint.webp" width="600" height="1300" alt="The app under Blueprint">
+      <img loading="lazy" src="site/look-pocket.webp" width="600" height="1300" alt="Under Pocket console">
+      <img loading="lazy" src="site/look-old.webp" width="600" height="1300" alt="Under Old photo">
+      <img loading="lazy" src="site/look-red.webp" width="600" height="1300" alt="Under Red lamp">
+      <img loading="lazy" src="site/look-green.webp" width="600" height="1300" alt="Under Green terminal">
+      <img loading="lazy" src="site/look-eink.webp" width="600" height="1300" alt="Under E-ink">
+      <img loading="lazy" src="site/look-amber.webp" width="600" height="1300" alt="Under Amber terminal">
+    </div>
+  </section>
+
+  <section class="try">
+    <div class="head">
+      <h2>Tap a tile, watch the phone</h2>
+      <p>Real screens of the app, and what each tool does to them. Mix as many as you like.</p>
+    </div>
+    <div class="bench">
+<!-- tiles -->
+<div class="side">
+<button class="tile" type="button" aria-pressed="false" data-tile="dark"><svg><use href="site/icons.svg#dark_mode"/></svg>Dark theme</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="red"><svg><use href="site/icons.svg#bedtime"/></svg>Red lamp</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="dim"><svg><use href="site/icons.svg#brightness_5"/></svg>Extra dim</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="mono"><svg><use href="site/icons.svg#contrast"/></svg>Pure black and white</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="dots"><svg><use href="site/icons.svg#grid_on"/></svg>Pixel dots</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="grid"><svg><use href="site/icons.svg#grid_3x3"/></svg>Grid lines</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="cross"><svg><use href="site/icons.svg#point_scan"/></svg>Crosshair</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="guide"><svg><use href="site/icons.svg#format_line_spacing"/></svg>Reading line</button>
+</div>
+<div class="side">
+<button class="tile" type="button" aria-pressed="false" data-tile="cover"><svg><use href="site/icons.svg#rectangle"/></svg>Cover up</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="texture"><svg><use href="site/icons.svg#texture"/></svg>Textures</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="font"><svg><use href="site/icons.svg#text_fields"/></svg>Text size</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="density"><svg><use href="site/icons.svg#open_in_full"/></svg>Display size</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="rotate"><svg><use href="site/icons.svg#mobile_rotate"/></svg>Force rotation</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="shrink"><svg><use href="site/icons.svg#photo_size_select_small"/></svg>Shrink and mirror</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="meter"><svg><use href="site/icons.svg#speed"/></svg>Little meter</button>
+<button class="tile" type="button" aria-pressed="false" data-tile="fakebat"><svg><use href="site/icons.svg#battery_alert"/></svg>Fake battery</button>
+</div>
+<!-- /tiles -->
+      <div class="handset" id="handset"><div class="screen"><div class="view">
+        <picture><source srcset="site/screen-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="site/screen-light.webp" width="540" height="1170" alt="The first screen of the app"></picture>
+        <div class="status"><time>9:41</time><svg><use href="site/icons.svg#wifi"/></svg><b class="battery">100</b></div>
+        <div class="over" aria-hidden="true"></div>
+      </div></div></div>
+    </div>
+  </section>
+
+  <section class="four">
+    <article class="tricks">
+      <div><h2>Press a pattern, get an action</h2><p>The buttons on this phone work. In the app you pick what each pattern does.</p>
+      <ul class="patterns live">
+<li data-keys="DU"><span role="img" aria-label="Down, up"><svg><use href="site/icons.svg#arrow_downward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg></span>Flashlight</li>
+<li data-keys="UUDD"><span role="img" aria-label="Up, up, down, down"><svg><use href="site/icons.svg#arrow_upward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg><svg><use href="site/icons.svg#arrow_downward"/></svg><svg><use href="site/icons.svg#arrow_downward"/></svg></span>Play or pause</li>
+<li data-keys="DDUU"><span role="img" aria-label="Down, down, up, up"><svg><use href="site/icons.svg#arrow_downward"/></svg><svg><use href="site/icons.svg#arrow_downward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg></span>Clean screenshot</li>
+<li data-keys="UUDU"><span role="img" aria-label="Up, up, down, up"><svg><use href="site/icons.svg#arrow_upward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg><svg><use href="site/icons.svg#arrow_downward"/></svg><svg><use href="site/icons.svg#arrow_upward"/></svg></span>Everything off</li>
+      </ul></div>
+      <div class="handset live" id="desk"><i class="beam"></i>
+        <div class="keys-side"><button type="button" aria-label="Volume up"></button><button type="button" aria-label="Volume down"></button></div>
+        <div class="screen"><div class="view">
+          <div class="status"><time>9:41</time><svg><use href="site/icons.svg#wifi"/></svg><b class="battery">100</b></div>
+          <h3>Volume desk</h3><p>Every volume on one page</p>
+          <div class="desk">
+<label class="desk-row"><b>Media</b><output>9 of 15</output><span class="slider"><input type="range" min="0" max="15" value="9" aria-label="Media" id=media></span></label>
+<label class="desk-row"><b>Ringtone</b><output>5 of 7</output><span class="slider"><input type="range" min="0" max="7" value="5" aria-label="Ringtone"></span></label>
+<label class="desk-row"><b>Notifications</b><output>5 of 7</output><span class="slider"><input type="range" min="0" max="7" value="5" aria-label="Notifications"></span></label>
+<label class="desk-row"><b>Alarms</b><output>6 of 7</output><span class="slider"><input type="range" min="0" max="7" value="6" aria-label="Alarms"></span></label>
+<label class="desk-row"><b>Calls</b><output>3 of 15</output><span class="slider"><input type="range" min="0" max="15" value="3" aria-label="Calls"></span></label>
+<label class="desk-row"><b>Touch and system</b><output>5 of 7</output><span class="slider"><input type="range" min="0" max="7" value="5" aria-label="Touch and system"></span></label>
+          </div>
+          <p>Changes here never show the volume popup.</p>
+        </div></div>
+      </div>
+    </article>
+    <article class="eq">
+      <div><h2>Bass for everything that plays</h2><p>One equalizer for the whole phone. Press play, then drag the dots.</p></div>
+      <div class="sound live">
+        <div class="play-row"><button class="play" type="button" aria-label="Play the song"><svg class="shape"><use href="site/icons.svg#cookie"/></svg><svg><use href="site/icons.svg#play_arrow"/></svg></button>
+        <p class="credit"><b><a href="https://freemusicarchive.org/music/Karissa_Hobbs/Age_of_Flowers/09_Lets_Go_Fishin">Let's Go Fishin'</a></b>Karissa Hobbs, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, cut short</p></div>
+        <div class="ready" role="group" aria-label="Ready made"><button type="button" data-shape="0,0,0,0,0">Flat</button><button type="button" data-shape="6,4,0,0,2">Bass</button><button type="button" data-shape="-2,0,3,4,1">Voice</button><button type="button" data-shape="4,2,-2,2,4">Loud</button><button type="button" data-shape="-3,-1,0,3,5">Clear</button><button type="button" data-shape="3,1,0,-2,-4">Soft night</button></div>
+        <div class="curve"><svg viewBox="0 0 360 210" aria-hidden="true"></svg><input type="range" min="-12" max="12" step="1" value="0" aria-label="60 hertz"><input type="range" min="-12" max="12" step="1" value="0" aria-label="230 hertz"><input type="range" min="-12" max="12" step="1" value="0" aria-label="910 hertz"><input type="range" min="-12" max="12" step="1" value="0" aria-label="3600 hertz"><input type="range" min="-12" max="12" step="1" value="0" aria-label="14000 hertz"></div>
+      </div>
+    </article>
+    <article class="way">
+      <div><h2>Stuck?<br>Up, Up, Down, Up</h2><p>Press it on the volume buttons and everything goes back to how it was, even when you can't see the screen.</p><p class="keys">On a keyboard, the arrows do it for this page too.</p></div>
+      <img loading="lazy" src="site/way-out.webp" width="600" height="1300" alt="The way out, on the volume buttons">
+    </article>
+    <article class="lock">
+      <div><h2>Your finger first, then the app</h2><p>App lock stops curious people, not someone who knows Android well.</p></div>
+      <picture><source srcset="site/app-lock-dark.webp" media="(prefers-color-scheme: dark)"><img loading="lazy" src="site/app-lock.webp" width="600" height="1300" alt="App lock, with three apps locked"></picture>
+    </article>
+  </section>
+
+  <section class="tools" id="tools">
+    <div class="head">
+      <h2>All 134</h2>
+      <label class="search"><svg><use href="site/icons.svg#search"/></svg><input type="search" id="search" placeholder="Search 134 tools" aria-label="Search the tools" autocomplete="off"></label>
+    </div>
+    <div class="groups">
+<!-- tools -->
+<h3 class="tab first" style="--h:25;--row:1"><button type="button" aria-expanded="false" aria-controls="group-SCREEN"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#monitor" x="22" y="14" width="30" height="30"/></svg><b>Screen</b><i>33</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel first" id="group-SCREEN" style="--h:25;--row:1" hidden>
+<h4>Filters</h4><ul>
+<li><svg><use href="site/icons.svg#bedtime"/></svg><p><b>Red lamp</b>Only red light, for eyes used to the dark</p></li>
+<li><svg><use href="site/icons.svg#brightness_5"/></svg><p><b>Extra dim</b>Darker than the lowest brightness</p></li>
+<li><svg><use href="site/icons.svg#palette"/></svg><p><b>Color lens</b>Candle, amber or any color</p></li>
+<li><svg><use href="site/icons.svg#water_drop"/></svg><p><b>Color strength</b>From gray to loud</p></li>
+<li><svg><use href="site/icons.svg#contrast"/></svg><p><b>Pure black and white</b>No color, and dark gray turns real black</p></li>
+<li><svg><use href="site/icons.svg#invert_colors"/></svg><p><b>Smart invert</b>Light turns dark, colors stay</p></li>
+<li><svg><use href="site/icons.svg#filter_vintage"/></svg><p><b>Color looks</b>E-ink, blueprint, terminals and 12 more</p></li>
+<li><svg><use href="site/icons.svg#instant_mix"/></svg><p><b>Color mixer</b>Warmth, contrast, hue, red, green and blue</p></li>
+<li><svg><use href="site/icons.svg#tonality"/></svg><p><b>Color vision</b>Black and white, or colorblind help</p></li>
+<li><svg><use href="site/icons.svg#texture"/></svg><p><b>Textures</b>Paper, scan lines, old TV</p></li>
+<li><svg><use href="site/icons.svg#hdr_off"/></svg><p><b>No HDR</b>Videos stop shining in your face</p></li>
+</ul>
+<h4>Over any app</h4><ul>
+<li><svg><use href="site/icons.svg#grid_on"/></svg><p><b>Pixel dots</b>Rests part of an OLED screen</p></li>
+<li><svg><use href="site/icons.svg#rectangle"/></svg><p><b>Cover up</b>Black out an edge, or the camera hole</p></li>
+<li><svg><use href="site/icons.svg#grid_3x3"/></svg><p><b>Grid lines</b>For lining things up</p></li>
+<li><svg><use href="site/icons.svg#point_scan"/></svg><p><b>Crosshair</b>A dot or cross in the middle</p></li>
+<li><svg><use href="site/icons.svg#format_line_spacing"/></svg><p><b>Reading line</b>Only the line you read stays bright</p></li>
+<li><svg><use href="site/icons.svg#front_hand"/></svg><p><b>Palm guard</b>Ignores touches on the edges</p></li>
+</ul>
+<h4>Speed, light and time</h4><ul>
+<li><svg><use href="site/icons.svg#speed"/></svg><p><b>Refresh rate</b>Cap it, lock it, or watch it move</p></li>
+<li><svg><use href="site/icons.svg#brightness_6"/></svg><p><b>Exact brightness</b>One number that stays</p></li>
+<li><svg><use href="site/icons.svg#timer"/></svg><p><b>Screen timeout</b>Any time you like, even never</p></li>
+<li><svg><use href="site/icons.svg#coffee"/></svg><p><b>Keep awake</b>On until the coffee wears off</p></li>
+<li><svg><use href="site/icons.svg#mobile_rotate"/></svg><p><b>Force rotation</b>Turns even the apps that refuse</p></li>
+</ul>
+<h4>Size and text</h4><ul>
+<li><svg><use href="site/icons.svg#aspect_ratio"/></svg><p><b>Resolution</b>Fewer pixels, less work for the phone</p></li>
+<li><svg><use href="site/icons.svg#open_in_full"/></svg><p><b>Display size</b>Fit more on the screen</p></li>
+<li><svg><use href="site/icons.svg#text_fields"/></svg><p><b>Text size</b>Any size and any weight</p></li>
+<li><svg><use href="site/icons.svg#photo_size_select_small"/></svg><p><b>Shrink and mirror</b>Dodge a broken corner, or flip it</p></li>
+</ul>
+<h4>Comfort</h4><ul>
+<li><svg><use href="site/icons.svg#eyeglasses"/></svg><p><b>Eye breaks</b>Every 20 minutes, look far for 20 seconds</p></li>
+<li><svg><use href="site/icons.svg#self_improvement"/></svg><p><b>Neck check</b>Reminds you when you look down for long</p></li>
+<li><svg><use href="site/icons.svg#visibility"/></svg><p><b>Easy reading</b>Bold, sharp and calm, in one switch</p></li>
+<li><svg><use href="site/icons.svg#schedule"/></svg><p><b>Night clock</b>For the bedside table</p></li>
+</ul>
+<h4>Filter helpers</h4><ul>
+<li><svg><use href="site/icons.svg#screenshot_monitor"/></svg><p><b>Clean screenshot</b>Without dots and filters</p></li>
+<li><svg><use href="site/icons.svg#fingerprint"/></svg><p><b>Fingerprint spot</b>Your finger still reads under a filter</p></li>
+<li><svg><use href="site/icons.svg#visibility"/></svg><p><b>Filter check</b>How filters work on this phone</p></li>
+</ul>
+</div>
+<h3 class="tab second" style="--h:305;--row:1"><button type="button" aria-expanded="false" aria-controls="group-LOOK"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#palette" x="22" y="14" width="30" height="30"/></svg><b>Look and feel</b><i>14</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel second" id="group-LOOK" style="--h:305;--row:1" hidden>
+<h4>Colors and theme</h4><ul>
+<li><svg><use href="site/icons.svg#format_paint"/></svg><p><b>Color palette</b>Pick your own Material You colors</p></li>
+<li><svg><use href="site/icons.svg#rule"/></svg><p><b>Color check</b>See which colors your phone forgot</p></li>
+<li><svg><use href="site/icons.svg#dark_mode"/></svg><p><b>Dark theme</b>One switch, also as a tile</p></li>
+<li><svg><use href="site/icons.svg#contrast"/></svg><p><b>Dark for every app</b>For apps without a dark theme</p></li>
+</ul>
+<h4>Motion and touch</h4><ul>
+<li><svg><use href="site/icons.svg#animation"/></svg><p><b>Animation speed</b>Quicker, slower or gone</p></li>
+<li><svg><use href="site/icons.svg#blur_on"/></svg><p><b>No blur</b>Less work for the graphics chip</p></li>
+<li><svg><use href="site/icons.svg#touch_app"/></svg><p><b>Long press</b>How long you have to hold</p></li>
+<li><svg><use href="site/icons.svg#swipe"/></svg><p><b>Back gesture</b>Where it starts, for each side</p></li>
+</ul>
+<h4>Status bar and quiet</h4><ul>
+<li><svg><use href="site/icons.svg#signal_cellular_alt"/></svg><p><b>Status bar icons</b>Hide the ones you never look at</p></li>
+<li><svg><use href="site/icons.svg#remove_selection"/></svg><p><b>Hide bar parts</b>The clock, the shade, even Home</p></li>
+<li><svg><use href="site/icons.svg#photo_camera"/></svg><p><b>Clean status bar</b>Full battery, no icons, for screenshots</p></li>
+<li><svg><use href="site/icons.svg#do_not_disturb_on"/></svg><p><b>No popups</b>Notifications stay out of the way</p></li>
+<li><svg><use href="site/icons.svg#volume_off"/></svg><p><b>Silent phone</b>No clicks, no lock sound, no charging beep</p></li>
+<li><svg><use href="site/icons.svg#wallpaper_slideshow"/></svg><p><b>Screensaver</b>Start it now, or while charging</p></li>
+</ul>
+</div>
+<h3 class="tab first" style="--h:0;--row:3"><button type="button" aria-expanded="false" aria-controls="group-APPS"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#apps" x="22" y="14" width="30" height="30"/></svg><b>Apps</b><i>22</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel first" id="group-APPS" style="--h:0;--row:3" hidden>
+<h4>Keep them in check</h4><ul>
+<li><svg><use href="site/icons.svg#ac_unit"/></svg><p><b>Freezer</b>Freeze apps until you need them</p></li>
+<li><svg><use href="site/icons.svg#hourglass_bottom"/></svg><p><b>Background limits</b>Choose which apps may run when closed</p></li>
+<li><svg><use href="site/icons.svg#cleaning_services"/></svg><p><b>Sweep</b>Close apps and clear caches at once</p></li>
+<li><svg><use href="site/icons.svg#cancel_presentation"/></svg><p><b>Close this app</b>Force stops what is on screen</p></li>
+<li><svg><use href="site/icons.svg#memory"/></svg><p><b>What's eating my phone</b>Who uses the processor and memory</p></li>
+<li><svg><use href="site/icons.svg#restart_alt"/></svg><p><b>Who starts with the phone</b>Apps that wake up on their own</p></li>
+</ul>
+<h4>One app at a time</h4><ul>
+<li><svg><use href="site/icons.svg#lock"/></svg><p><b>App lock</b>Asks for your finger or PIN first</p></li>
+<li><svg><use href="site/icons.svg#lock"/></svg><p><b>Stay in this app</b>Hand over your phone, only for one app</p></li>
+<li><svg><use href="site/icons.svg#picture_in_picture"/></svg><p><b>Floating windows</b>Open any app in a window</p></li>
+<li><svg><use href="site/icons.svg#translate"/></svg><p><b>App language</b>Any language for any app</p></li>
+<li><svg><use href="site/icons.svg#sports_esports"/></svg><p><b>Game tuning</b>Lower resolution or fewer frames</p></li>
+<li><svg><use href="site/icons.svg#rocket_launch"/></svg><p><b>App tune-up</b>Makes an app open faster</p></li>
+</ul>
+<h4>Install and remove</h4><ul>
+<li><svg><use href="site/icons.svg#apk_install"/></svg><p><b>APK installer</b>Old apps and split files too</p></li>
+<li><svg><use href="site/icons.svg#delete_sweep"/></svg><p><b>App remover</b>Takes off what came with the phone</p></li>
+<li><svg><use href="site/icons.svg#download"/></svg><p><b>APK grabber</b>Save the installer of any app you have</p></li>
+</ul>
+<h4>See what they do</h4><ul>
+<li><svg><use href="site/icons.svg#schedule"/></svg><p><b>App time</b>Where your day went</p></li>
+<li><svg><use href="site/icons.svg#database"/></svg><p><b>App sizes</b>What fills your storage</p></li>
+<li><svg><use href="site/icons.svg#history"/></svg><p><b>Notification history</b>Read the ones you swiped away</p></li>
+<li><svg><use href="site/icons.svg#frame_inspect"/></svg><p><b>App X-ray</b>What it is made of, and who else is inside</p></li>
+<li><svg><use href="site/icons.svg#key"/></svg><p><b>Secret screens</b>App screens that have no button</p></li>
+</ul>
+<h4>Defaults</h4><ul>
+<li><svg><use href="site/icons.svg#link_off"/></svg><p><b>Link openers</b>Links stay in your browser</p></li>
+<li><svg><use href="site/icons.svg#keyboard"/></svg><p><b>Keyboard switch</b>Jump between keyboards with one tap</p></li>
+</ul>
+</div>
+<h3 class="tab second" style="--h:145;--row:3"><button type="button" aria-expanded="false" aria-controls="group-POWER"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#bolt" x="22" y="14" width="30" height="30"/></svg><b>Power</b><i>11</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel second" id="group-POWER" style="--h:145;--row:3" hidden>
+<h4>Battery</h4><ul>
+<li><svg><use href="site/icons.svg#battery_full"/></svg><p><b>Battery facts</b>Health, heat, cycles and real current</p></li>
+<li><svg><use href="site/icons.svg#notifications_active"/></svg><p><b>Charge bell</b>Tells you at 80%, or any number</p></li>
+<li><svg><use href="site/icons.svg#energy_savings_leaf"/></svg><p><b>Battery eaters</b>Who used it since the last charge</p></li>
+<li><svg><use href="site/icons.svg#visibility"/></svg><p><b>Who is awake</b>Apps that keep the phone from sleeping</p></li>
+<li><svg><use href="site/icons.svg#bolt"/></svg><p><b>Battery saver</b>At any level, even while full</p></li>
+<li><svg><use href="site/icons.svg#hotel"/></svg><p><b>Deep sleep now</b>Straight into the deepest sleep</p></li>
+<li><svg><use href="site/icons.svg#battery_alert"/></svg><p><b>Fake battery</b>Show any battery level you want</p></li>
+</ul>
+<h4>Speed</h4><ul>
+<li><svg><use href="site/icons.svg#memory"/></svg><p><b>Processor</b>Every core and its heat, live</p></li>
+<li><svg><use href="site/icons.svg#speed"/></svg><p><b>Little meter</b>A pill with live numbers over any app</p></li>
+<li><svg><use href="site/icons.svg#speed"/></svg><p><b>Little benchmark</b>Measure before and after</p></li>
+<li><svg><use href="site/icons.svg#trending_flat"/></svg><p><b>Steady speed</b>No bursts and no slowdowns</p></li>
+</ul>
+</div>
+<h3 class="tab first" style="--h:250;--row:5"><button type="button" aria-expanded="false" aria-controls="group-NETWORK"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#wifi" x="22" y="14" width="30" height="30"/></svg><b>Network</b><i>13</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel first" id="group-NETWORK" style="--h:250;--row:5" hidden>
+<h4>Privacy</h4><ul>
+<li><svg><use href="site/icons.svg#dns"/></svg><p><b>Private DNS</b>Blocks ads on the whole phone</p></li>
+<li><svg><use href="site/icons.svg#local_fire_department"/></svg><p><b>App firewall</b>Takes single apps offline</p></li>
+<li><svg><use href="site/icons.svg#hub"/></svg><p><b>Live connections</b>Which app talks to whom, right now</p></li>
+<li><svg><use href="site/icons.svg#travel_explore"/></svg><p><b>Internet check</b>Who your phone asks if it's online</p></li>
+<li><svg><use href="site/icons.svg#radar"/></svg><p><b>No hidden scanning</b>Wi-Fi and Bluetooth really turn off</p></li>
+</ul>
+<h4>Wi-Fi and data</h4><ul>
+<li><svg><use href="site/icons.svg#lan"/></svg><p><b>Connection</b>Address, router, DNS and signal</p></li>
+<li><svg><use href="site/icons.svg#wifi_password"/></svg><p><b>Saved Wi-Fi</b>Names, passwords and a code to share</p></li>
+<li><svg><use href="site/icons.svg#data_usage"/></svg><p><b>Data eaters</b>Who used your mobile data</p></li>
+<li><svg><use href="site/icons.svg#signal_disconnected"/></svg><p><b>Data saver</b>Stops background use of mobile data</p></li>
+<li><svg><use href="site/icons.svg#flag"/></svg><p><b>Server race</b>The fastest DNS for you</p></li>
+</ul>
+<h4>Switches</h4><ul>
+<li><svg><use href="site/icons.svg#hub"/></svg><p><b>Radio desk</b>Wi-Fi, data, Bluetooth and NFC</p></li>
+<li><svg><use href="site/icons.svg#flight"/></svg><p><b>Gentle airplane</b>Keeps Wi-Fi and Bluetooth on</p></li>
+<li><svg><use href="site/icons.svg#adb"/></svg><p><b>Wireless debugging</b>The switch Shizuku starts from</p></li>
+</ul>
+</div>
+<h3 class="tab second" style="--h:60;--row:5"><button type="button" aria-expanded="false" aria-controls="group-SOUND"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#volume_up" x="22" y="14" width="30" height="30"/></svg><b>Sound and light</b><i>12</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel second" id="group-SOUND" style="--h:60;--row:5" hidden>
+<h4>Listen</h4><ul>
+<li><svg><use href="site/icons.svg#volume_up"/></svg><p><b>Volume desk</b>Every volume on one page</p></li>
+<li><svg><use href="site/icons.svg#equalizer"/></svg><p><b>Equalizer</b>For everything that plays</p></li>
+<li><svg><use href="site/icons.svg#hearing"/></svg><p><b>Mono and balance</b>For one earbud, or one tired ear</p></li>
+<li><svg><use href="site/icons.svg#do_not_disturb_on"/></svg><p><b>Quiet levels</b>Do not disturb, as strict as you like</p></li>
+<li><svg><use href="site/icons.svg#timer_off"/></svg><p><b>Sleep timer</b>Fades the sound and turns the screen off</p></li>
+</ul>
+<h4>Make a sound</h4><ul>
+<li><svg><use href="site/icons.svg#graphic_eq"/></svg><p><b>Noise</b>Rain, sea, wind or plain noise</p></li>
+<li><svg><use href="site/icons.svg#music_note"/></svg><p><b>Tone maker</b>Any pitch, and it pushes water out</p></li>
+<li><svg><use href="site/icons.svg#timer"/></svg><p><b>Metronome</b>Never drifts, even with the screen off</p></li>
+</ul>
+<h4>Light and buzz</h4><ul>
+<li><svg><use href="site/icons.svg#flashlight_on"/></svg><p><b>Flashlight</b>Brightness, blink and SOS</p></li>
+<li><svg><use href="site/icons.svg#lightbulb"/></svg><p><b>Screen lamp</b>The whole screen as a soft light</p></li>
+<li><svg><use href="site/icons.svg#more_horiz"/></svg><p><b>Morse</b>Say it with light, sound or buzz</p></li>
+<li><svg><use href="site/icons.svg#mobile_vibrate"/></svg><p><b>Buzz</b>Tap a rhythm and feel it back</p></li>
+</ul>
+</div>
+<h3 class="tab first" style="--h:100;--row:7"><button type="button" aria-expanded="false" aria-controls="group-TRICKS"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#electrical_services" x="22" y="14" width="30" height="30"/></svg><b>Tricks</b><i>18</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel first" id="group-TRICKS" style="--h:100;--row:7" hidden>
+<h4>Shortcuts and automation</h4><ul>
+<li><svg><use href="site/icons.svg#rule"/></svg><p><b>Rules</b>Tools that turn on by themselves</p></li>
+<li><svg><use href="site/icons.svg#volume_up"/></svg><p><b>Volume tricks</b>Press a pattern, get an action</p></li>
+<li><svg><use href="site/icons.svg#socket"/></svg><p><b>Floating button</b>One button over every app</p></li>
+<li><svg><use href="site/icons.svg#buttons_alt"/></svg><p><b>Buttons</b>Lock, screenshot, power menu and more</p></li>
+<li><svg><use href="site/icons.svg#ads_click"/></svg><p><b>Auto tapper</b>Taps the same spot for you</p></li>
+<li><svg><use href="site/icons.svg#keyboard"/></svg><p><b>Type for me</b>Writes into boxes that block pasting</p></li>
+</ul>
+<h4>Every day</h4><ul>
+<li><svg><use href="site/icons.svg#videocam"/></svg><p><b>Screen recorder</b>Clean clips, nothing on top</p></li>
+<li><svg><use href="site/icons.svg#keep"/></svg><p><b>Pinned note</b>Stays in your notifications</p></li>
+<li><svg><use href="site/icons.svg#qr_code"/></svg><p><b>QR maker</b>No website, no tracker</p></li>
+<li><svg><use href="site/icons.svg#location_on"/></svg><p><b>Fake place</b>Be in Tokyo without leaving the couch</p></li>
+<li><svg><use href="site/icons.svg#public"/></svg><p><b>Time zone</b>Live in another hour</p></li>
+<li><svg><use href="site/icons.svg#save"/></svg><p><b>Save my setup</b>Options, modes and rules in one file</p></li>
+</ul>
+<h4>Measure and test</h4><ul>
+<li><svg><use href="site/icons.svg#straighten"/></svg><p><b>Ruler</b>Real centimeters on the screen</p></li>
+<li><svg><use href="site/icons.svg#architecture"/></svg><p><b>Level</b>Is that shelf straight?</p></li>
+<li><svg><use href="site/icons.svg#radar"/></svg><p><b>Metal finder</b>Screws and pipes in the wall</p></li>
+<li><svg><use href="site/icons.svg#sensors"/></svg><p><b>Sensors</b>Watch what the phone feels</p></li>
+<li><svg><use href="site/icons.svg#colorize"/></svg><p><b>Color picker</b>The exact color of any pixel</p></li>
+<li><svg><use href="site/icons.svg#monitor"/></svg><p><b>Screen lab</b>Dead pixels, burn-in and touch tests</p></li>
+</ul>
+</div>
+<h3 class="tab second" style="--h:195;--row:7"><button type="button" aria-expanded="false" aria-controls="group-TINKER"><svg class="plug-icon" viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/><use class="glyph" href="site/icons.svg#terminal" x="22" y="14" width="30" height="30"/></svg><b>Tinkering</b><i>11</i><svg class="more"><use href="site/icons.svg#keyboard_arrow_down"/></svg></button></h3>
+<div class="panel second" id="group-TINKER" style="--h:195;--row:7" hidden>
+<h4>Settings</h4><ul>
+<li><svg><use href="site/icons.svg#toggle_on"/></svg><p><b>Hidden switches</b>The ones your phone has but tucks away</p></li>
+<li><svg><use href="site/icons.svg#mobile_code"/></svg><p><b>Developer switches</b>The useful ones, without the long list</p></li>
+<li><svg><use href="site/icons.svg#tune"/></svg><p><b>Raw settings</b>Edit every setting Android keeps</p></li>
+<li><svg><use href="site/icons.svg#compare_arrows"/></svg><p><b>What changed?</b>See what a switch really does</p></li>
+<li><svg><use href="site/icons.svg#layers"/></svg><p><b>Overlay switches</b>Deep theme parts, for tinkerers</p></li>
+</ul>
+<h4>Commands and logs</h4><ul>
+<li><svg><use href="site/icons.svg#terminal"/></svg><p><b>Command line</b>Run adb commands without a computer</p></li>
+<li><svg><use href="site/icons.svg#description"/></svg><p><b>Logs</b>Why did that app crash?</p></li>
+<li><svg><use href="site/icons.svg#pageview"/></svg><p><b>Screen names</b>The real name of each screen</p></li>
+<li><svg><use href="site/icons.svg#power_settings_new"/></svg><p><b>Restart menu</b>Recovery, download mode and more</p></li>
+</ul>
+<h4>This phone</h4><ul>
+<li><svg><use href="site/icons.svg#info"/></svg><p><b>Phone facts</b>Everything about it, ready to copy</p></li>
+<li><svg><use href="site/icons.svg#movie"/></svg><p><b>Video formats</b>What the chip can play, like AV1</p></li>
+</ul>
+</div>
+<!-- /tools -->
+    </div>
+    <p class="none" hidden>No tool with that name. Is it a good idea for one? <a href="https://github.com/adrielGGmotion/android-toolbox/issues/new/choose">Tell me</a>.</p>
+  </section>
+
+  <section class="start" id="start">
+    <h2>Three steps to start</h2>
+    <ol>
+      <li><span class="number"><svg><use href="site/icons.svg#cookie"/></svg><b>1</b></span><h3>Install the app</h3>
+        <p><a href="https://github.com/adrielGGmotion/android-toolbox/releases/latest">Download it</a> and open the file that ends in .apk. If your phone asks, let your browser install apps.</p></li>
+      <li><span class="number"><svg><use href="site/icons.svg#clover"/></svg><b>2</b></span><h3>Start Shizuku</h3>
+        <p>Get it from <a href="https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api">Google Play</a> and follow <a href="https://shizuku.rikka.app/guide/setup/">its guide</a>. You need Wi-Fi, but no computer.</p></li>
+      <li><span class="number"><svg viewBox="0 0 74 58"><use href="site/icons.svg#hexagon"/></svg><b>3</b></span><h3>Say yes</h3>
+        <p>Open Android Toolbox and tap Allow. After a restart, start Shizuku again.</p></li>
+    </ol>
+    <p class="half">Don't want Shizuku? About half of the tools work without it.</p>
+  </section>
+
+  <section class="quiet">
+    <svg class="big" viewBox="0 0 74 58" aria-hidden="true"><use href="site/icons.svg#hexagon"/><use class="face" href="site/icons.svg#face"/></svg>
+    <div>
+      <h2>It keeps to itself</h2>
+      <p>The app has no internet permission, so nothing can leave your phone through it. No ads, no trackers, no root. This page has no trackers either, and it loads nothing from other sites.</p>
+      <p>It's free software under the GPL. It's also new: tried on a Galaxy A55 with Android 17 and on an Android 16 emulator. If a tool doesn't work on your phone, <a href="https://github.com/adrielGGmotion/android-toolbox/issues/new/choose">tell me</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <a class="download" href="https://github.com/adrielGGmotion/android-toolbox/releases/latest">
+    <span><svg class="shape"><use href="site/icons.svg#cookie"/></svg><svg><use href="site/icons.svg#download"/></svg></span>Download</a>
+  <p>Made by <a href="https://github.com/adrielGGmotion">Adriel</a>. <a href="https://github.com/adrielGGmotion/android-toolbox">Source on GitHub</a>.</p>
+  <p class="fine">The font is <a href="site/gabarito-OFL.txt">Gabarito</a> by Naipe Foundry. Icons are Material Symbols by Google and Octicons by GitHub.</p>
+</footer>
+</body>
+</html>
