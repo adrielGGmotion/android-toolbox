@@ -133,6 +133,7 @@ object Held {
         part(setOf("rules")) { Rules.set(isOn("rules")) }
         part(setOf("lock")) { AppLock.set(isOn("lock")) }
         part(setOf("float")) { FloatButton.set(isOn("float")) }
+        part(setOf(Shots.ID)) { Shots.set(isOn(Shots.ID)) }
         part(setOf("sleep")) {
             if (changed != null || !isOn("sleep")) SleepTimer.set(isOn("sleep"))
             Res.OK

@@ -10,3 +10,4 @@ description energy_savings_leaf equalizer filter_vintage flag format_line_spacin
 more_horiz notifications_active pageview point_scan public qr_code radar rectangle remove_selection rule schedule sensors straighten texture trending_flat
 videocam volume_off wallpaper_slideshow wifi_password apk_install music_note skip_next timer_off fingerprint person favorite eyeglasses service_toolbox
 home_line settings_line service_toolbox_line
+crop ink_pen ink_highlighter redo share swipe_vertical crop_free

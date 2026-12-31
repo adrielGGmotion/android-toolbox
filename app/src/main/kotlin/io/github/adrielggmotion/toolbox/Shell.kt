@@ -56,6 +56,7 @@ object Shell {
     private const val ASK = 7
 
     @Volatile private var service: IBinder? = null
+    @Volatile private var closing = false
     private val lock = ReentrantLock()
     private val arrived = lock.newCondition()
 
@@ -80,7 +81,8 @@ object Shell {
                     arrived.signalAll()
                 }
                 // The screen effects lived in that process, so put them back if it only restarted.
-                Work.io { Held.resume() }
+                // When it was sent to rest, that would wake it right up again.
+                if (closing) closing = false else Work.io { Held.resume() }
             }
         }
 
@@ -165,7 +167,10 @@ object Shell {
             while (service == null && ready && System.nanoTime() < end) {
                 Work.ui {
                     try {
-                        if (service == null) Shizuku.bindUserService(args, conn)
+                        if (service == null) {
+                            closing = false
+                            Shizuku.bindUserService(args, conn)
+                        }
                     } catch (e: Exception) {
                         Log.w(TAG, "bind failed", e)
                     }
@@ -255,6 +260,35 @@ object Shell {
     fun watchFront(to: IBinder?): Boolean =
         call(ShellService.WATCH, { it.writeStrongBinder(to) }) { it.readInt() == 1 } ?: false
 
+    /** The newest screenshot, if it was taken after [time]. The phone's gallery isn't read. */
+    fun shot(time: Long): NewShot? =
+        call(ShellService.SHOT, { it.writeLong(time) }) { r ->
+            r.readString()?.let { NewShot(it, r.readLong(), r.readFileDescriptor()) }
+        }
+
+    fun deleteShot(path: String): Boolean =
+        call(ShellService.UNSHOT, { it.writeString(path) }) { it.readInt() == 1 } ?: false
+
+    /** Scrolls and joins. Takes as long as the page is. */
+    fun scrollShot(to: android.os.ParcelFileDescriptor, most: Int, tell: IBinder): Res {
+        val said =
+            call(
+                ShellService.SCROLL,
+                {
+                    it.writeFileDescriptor(to.fileDescriptor)
+                    it.writeInt(most)
+                    it.writeStrongBinder(tell)
+                },
+            ) {
+                it.readString()
+            } ?: return Res.fail("Shizuku didn't answer. Try again.")
+        return Res(said[0] == '1', said.drop(1).ifEmpty { null })
+    }
+
+    fun stopScroll() {
+        call(ShellService.STOP, {}) {}
+    }
+
     /** Leaves one surface of this app out of screenshots and recordings. */
     fun ghost(s: android.view.SurfaceControl): Boolean =
         call(ShellService.GHOST, { s.writeToParcel(it, 0) }) { it.readInt() == 1 } ?: false
@@ -288,6 +322,7 @@ object Shell {
         lock.withLock {
             if (service == null) return
             service = null
+            closing = true
         }
         Work.ui {
             try {

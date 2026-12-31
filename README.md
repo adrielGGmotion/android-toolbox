@@ -2,7 +2,7 @@
 
 # Android Toolbox
 
-**134 small tools for your phone, in one app.**<br>
+**135 small tools for your phone, in one app.**<br>
 No root. No internet. No ads. No trackers.
 
 <img src="docs/equalizer.png" width="31%" alt="Equalizer, in orange">
@@ -47,7 +47,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 
 <br>
 
-## All 134
+## All 135
 
 Open one to see its tools.
 
@@ -176,7 +176,7 @@ Open one to see its tools.
 </details>
 
 <details>
-<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/tricks-dark.svg"><img src="docs/tools/tricks.svg" width="95%" align="middle" alt="Tricks, 18 tools"></picture></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/tricks-dark.svg"><img src="docs/tools/tricks.svg" width="95%" align="middle" alt="Tricks, 19 tools"></picture></summary>
 <br>
 <table>
 <tr><th colspan="4" align="left"><picture><img src="docs/tools/icons/tricks.svg" width="800" alt=""></picture><br>Shortcuts and automation</th></tr>
@@ -184,9 +184,10 @@ Open one to see its tools.
 <tr><td width="62"><picture><img src="docs/tools/icons/tricks-socket.svg" width="36" align="middle" alt=""></picture></td><td><b>Floating button</b><br><sub>One button over every app</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-buttons_alt.svg" width="36" align="middle" alt=""></picture></td><td><b>Buttons</b><br><sub>Lock, screenshot, power menu and more</sub></td></tr>
 <tr><td width="62"><picture><img src="docs/tools/icons/tricks-ads_click.svg" width="36" align="middle" alt=""></picture></td><td><b>Auto tapper</b><br><sub>Taps the same spot for you</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-keyboard.svg" width="36" align="middle" alt=""></picture></td><td><b>Type for me</b><br><sub>Writes into boxes that block pasting</sub></td></tr>
 <tr><th colspan="4" align="left"><picture><img src="docs/tools/icons/tricks.svg" width="800" alt=""></picture><br>Every day</th></tr>
-<tr><td width="62"><picture><img src="docs/tools/icons/tricks-videocam.svg" width="36" align="middle" alt=""></picture></td><td><b>Screen recorder</b><br><sub>Clean clips, nothing on top</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-keep.svg" width="36" align="middle" alt=""></picture></td><td><b>Pinned note</b><br><sub>Stays in your notifications</sub></td></tr>
-<tr><td width="62"><picture><img src="docs/tools/icons/tricks-qr_code.svg" width="36" align="middle" alt=""></picture></td><td><b>QR maker</b><br><sub>No website, no tracker</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-location_on.svg" width="36" align="middle" alt=""></picture></td><td><b>Fake place</b><br><sub>Be in Tokyo without leaving the couch</sub></td></tr>
-<tr><td width="62"><picture><img src="docs/tools/icons/tricks-public.svg" width="36" align="middle" alt=""></picture></td><td><b>Time zone</b><br><sub>Live in another hour</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-save.svg" width="36" align="middle" alt=""></picture></td><td><b>Save my setup</b><br><sub>Options, modes and rules in one file</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/tricks-crop_free.svg" width="36" align="middle" alt=""></picture></td><td><b>Screenshot bar</b><br><sub>Crop, draw, scroll and share</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-videocam.svg" width="36" align="middle" alt=""></picture></td><td><b>Screen recorder</b><br><sub>Clean clips, nothing on top</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/tricks-keep.svg" width="36" align="middle" alt=""></picture></td><td><b>Pinned note</b><br><sub>Stays in your notifications</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-qr_code.svg" width="36" align="middle" alt=""></picture></td><td><b>QR maker</b><br><sub>No website, no tracker</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/tricks-location_on.svg" width="36" align="middle" alt=""></picture></td><td><b>Fake place</b><br><sub>Be in Tokyo without leaving the couch</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-public.svg" width="36" align="middle" alt=""></picture></td><td><b>Time zone</b><br><sub>Live in another hour</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/tricks-save.svg" width="36" align="middle" alt=""></picture></td><td><b>Save my setup</b><br><sub>Options, modes and rules in one file</sub></td><td></td><td></td></tr>
 <tr><th colspan="4" align="left"><picture><img src="docs/tools/icons/tricks.svg" width="800" alt=""></picture><br>Measure and test</th></tr>
 <tr><td width="62"><picture><img src="docs/tools/icons/tricks-straighten.svg" width="36" align="middle" alt=""></picture></td><td><b>Ruler</b><br><sub>Real centimeters on the screen</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-architecture.svg" width="36" align="middle" alt=""></picture></td><td><b>Level</b><br><sub>Is that shelf straight?</sub></td></tr>
 <tr><td width="62"><picture><img src="docs/tools/icons/tricks-radar.svg" width="36" align="middle" alt=""></picture></td><td><b>Metal finder</b><br><sub>Screws and pipes in the wall</sub></td><td width="62"><picture><img src="docs/tools/icons/tricks-sensors.svg" width="36" align="middle" alt=""></picture></td><td><b>Sensors</b><br><sub>Watch what the phone feels</sub></td></tr>

@@ -31,7 +31,7 @@ class ShellService() : Binder() {
         try {
             answer(code, data, reply, flags)
         } finally {
-            tidySoon(code == SCREEN || code == CHECK)
+            tidySoon(code == SCREEN || code == CHECK || code == SCROLL)
         }
 
     private fun answer(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
@@ -89,6 +89,43 @@ class ShellService() : Binder() {
                     }
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
+            }
+            SHOT -> {
+                val s =
+                    try {
+                        ShotShell.newest(data.readLong())
+                    } catch (e: Exception) {
+                        android.util.Log.w("AndroidToolbox", "can't look for screenshots", e)
+                        null
+                    }
+                reply?.writeNoException()
+                reply?.writeString(s?.path)
+                if (s != null) {
+                    reply?.writeLong(s.time)
+                    s.file.use { reply?.writeFileDescriptor(it.fileDescriptor) }
+                }
+            }
+            UNSHOT -> {
+                val ok = ShotShell.delete(data.readString()!!)
+                reply?.writeNoException()
+                reply?.writeInt(if (ok) 1 else 0)
+            }
+            SCROLL -> {
+                val said =
+                    try {
+                        data.readFileDescriptor().use {
+                            "1" + ShotShell.scroll(it, data.readInt(), data.readStrongBinder())
+                        }
+                    } catch (e: Exception) {
+                        android.util.Log.w("AndroidToolbox", "can't scroll", e)
+                        "0" + ((e as? Refused)?.said ?: "This phone can't do it: $e")
+                    }
+                reply?.writeNoException()
+                reply?.writeString(said)
+            }
+            STOP -> {
+                ShotShell.stop()
+                reply?.writeNoException()
             }
             GHOST -> {
                 val ok =
@@ -260,6 +297,10 @@ class ShellService() : Binder() {
         const val WATCH = 5
         const val GHOST = 6
         const val FINGER = 7
+        const val SHOT = 8
+        const val UNSHOT = 9
+        const val SCROLL = 10
+        const val STOP = 11
         const val DESTROY = 16777115 // Fixed by Shizuku.
         private const val MAX_OUT = 700_000 // One binder call carries about 1 MB.
         private const val MAX_ERR = 40_000
