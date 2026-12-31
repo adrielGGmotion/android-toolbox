@@ -355,6 +355,14 @@ object ScreenLook {
 
     @Suppress("DEPRECATION") fun size() = Point().also { screen.getRealSize(it) }
 
+    /** How round the corners of this phone's screen are, in pixels. */
+    fun corner(): Float {
+        val r = screen.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        val id = app.resources.getIdentifier("rounded_corner_radius", "dimen", "android")
+        val said = if (id == 0) 0 else app.resources.getDimensionPixelSize(id)
+        return maxOf(r, said).let { if (it > 0) it.toFloat() else dpf(16) }
+    }
+
     /** How each tool that is on works right now. */
     @Volatile
     var how: Map<String, How> = emptyMap()

@@ -133,11 +133,20 @@ class Stitch(
     /** True when there is nothing to see, like in an app that doesn't allow screenshots. */
     fun blank(s: Shot) = (h / 12 until h * 11 / 12).all { s.flat[it] }
 
-    /** When it says MOVED, [s] is the newest picture now, and the one before it is free again. */
-    fun add(s: Shot): Step {
+    /** The rows that are on the screen, but wait for the next picture before they are joined. */
+    fun waiting(row: (picture: ByteArray, at: Int) -> Unit) {
+        val a = last ?: return
+        for (y in from until h) row(a.px, a.at + y * w * 4)
+    }
+
+    /**
+     * When it says MOVED, [s] is the newest picture now, and the one before it is free again. [far]
+     * is how far the finger went, or 0 when nobody knows.
+     */
+    fun add(s: Shot, far: Int = 0): Step {
         val a = last!!
         read(s)
-        val shift = shift(a, s)
+        val shift = shift(a, s, far)
         if (shift <= 0) return if (shift == 0) Step.SAME else Step.LOST
         moved = shift
         val seam = seam(a, s, shift)
@@ -179,7 +188,7 @@ class Stitch(
             ((s.px[i + 2].toInt() and 255) shl 16)
 
     /** Rows the page moved up, 0 when it stands still, -1 when it can't be told. */
-    private fun shift(a: Shot, b: Shot): Int {
+    private fun shift(a: Shot, b: Shot, far: Int): Int {
         // Rows that are there once say where they went. Ones that repeat could mean anything.
         val where = HashMap<Long, Int>()
         for (y in 0 until h) if (!a.flat[y]) where.merge(a.sums[y], y) { _, _ -> -1 }
@@ -202,6 +211,14 @@ class Stitch(
                 .maxByOrNull { agree(a, b, it, where) }
         if (good != null && agree(a, b, good, where) > .3f) return good
         if (seen == 0 || still > seen * .6f) return 0
+        if (far > 0) {
+            // The page follows the finger, so near that place a smaller match is proof enough.
+            val near = maxOf(1, far - h / 16)..minOf(h - 1, far + h / 40)
+            val best = near.maxByOrNull { votes[it] }
+            if (best != null && votes[best] >= 6 && agree(a, b, best, where) > .12f) return best
+            val soft = rough(a, b)
+            return if (soft in near) soft else -1
+        }
         return rough(a, b)
     }
 

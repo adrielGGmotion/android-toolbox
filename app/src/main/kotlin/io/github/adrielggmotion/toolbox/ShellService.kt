@@ -123,6 +123,10 @@ class ShellService() : Binder() {
                 reply?.writeNoException()
                 reply?.writeString(said)
             }
+            MORE -> {
+                ShotShell.more()
+                reply?.writeNoException()
+            }
             STOP -> {
                 ShotShell.stop()
                 reply?.writeNoException()
@@ -301,6 +305,7 @@ class ShellService() : Binder() {
         const val UNSHOT = 9
         const val SCROLL = 10
         const val STOP = 11
+        const val MORE = 12
         const val DESTROY = 16777115 // Fixed by Shizuku.
         private const val MAX_OUT = 700_000 // One binder call carries about 1 MB.
         private const val MAX_ERR = 40_000

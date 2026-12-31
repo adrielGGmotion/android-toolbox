@@ -1,12 +1,13 @@
 package io.github.adrielggmotion.toolbox
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.BitmapShader
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
@@ -14,6 +15,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -30,14 +32,113 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** One line drawn with a finger, in pixels of the picture. */
-class Stroke(val path: Path, val color: Int, val width: Float, val marker: Boolean) {
-    fun on(p: Paint) {
+/** The ways to draw. */
+enum class Pen(val label: String, val icon: Int, val sizes: FloatArray) {
+    INK("Pen", R.drawable.ic_ink_pen, floatArrayOf(.006f, .011f, .02f)),
+    MARKER("Marker", R.drawable.ic_ink_highlighter, floatArrayOf(.022f, .038f, .06f)),
+    GLOW("Glow", R.drawable.ic_stylus_laser_pointer, floatArrayOf(.006f, .011f, .02f)),
+    PIXELS("Pixelate", R.drawable.ic_background_grid_small, floatArrayOf(.045f, .08f, .14f)),
+    BLUR("Blur", R.drawable.ic_blur_circular, floatArrayOf(.045f, .08f, .14f)),
+}
+
+/** One line drawn with a finger, in pixels of the picture. [width] too. */
+class Stroke(val path: Path, val color: Int, val width: Float, val pen: Pen) {
+    fun draw(g: Canvas, p: Paint, cover: Cover) {
         p.style = Paint.Style.STROKE
         p.strokeJoin = Paint.Join.ROUND
-        p.strokeCap = if (marker) Paint.Cap.SQUARE else Paint.Cap.ROUND
+        p.strokeCap = if (pen == Pen.MARKER) Paint.Cap.SQUARE else Paint.Cap.ROUND
         p.strokeWidth = width
-        p.color = if (marker) fade(color, .42f) else color
+        when (pen) {
+            Pen.INK -> p.color = color
+            Pen.MARKER -> p.color = fade(color, .42f)
+            Pen.GLOW -> {
+                // Light around it, the color, and a bright line inside.
+                p.color = color
+                p.strokeWidth = width * 1.5f
+                p.maskFilter = BlurMaskFilter(width * 1.6f, BlurMaskFilter.Blur.NORMAL)
+                g.drawPath(path, p)
+                p.maskFilter = null
+                p.strokeWidth = width
+                g.drawPath(path, p)
+                p.color = Colors.mix(color, Color.WHITE, .85f)
+                p.strokeWidth = width * .5f
+            }
+            Pen.PIXELS -> cover.pixels(p)
+            Pen.BLUR -> cover.blur(p)
+        }
+        g.drawPath(path, p)
+        p.shader = null
+        p.isFilterBitmap = true
+    }
+}
+
+/**
+ * What pixelate and blur put over the picture. Both are made from a version of it that is so small
+ * that what was there can't be read anymore, and the saved picture only gets that.
+ */
+class Cover(private val art: Bitmap, private val whole: Rect) {
+    private fun small(across: Int): Bitmap {
+        // Halving again and again looks at every pixel, so nothing sharp gets through.
+        val h = maxOf(1, across * whole.height() / whole.width())
+        var b = art
+        while (b.width > across * 2 && b.height > h * 2) {
+            val next = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+            if (b !== art) b.recycle()
+            b = next
+        }
+        return Bitmap.createScaledBitmap(b, across, h, true).also { if (b !== art && it !== b) b.recycle() }
+    }
+
+    private fun over(b: Bitmap) =
+        BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(
+                Matrix().apply {
+                    setScale(whole.width() / b.width.toFloat(), whole.height() / b.height.toFloat())
+                }
+            )
+        }
+
+    private val blocks by lazy { over(small(34)) }
+    private val fog by lazy { over(soften(small(72))) }
+
+    fun pixels(p: Paint) {
+        p.color = Color.BLACK
+        p.isFilterBitmap = false
+        p.shader = blocks
+    }
+
+    fun blur(p: Paint) {
+        p.color = Color.BLACK
+        p.isFilterBitmap = true
+        p.shader = fog
+    }
+
+    /** Three plain averages in a row come very close to a real blur. */
+    private fun soften(b: Bitmap): Bitmap {
+        val w = b.width
+        val h = b.height
+        var from = IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) }
+        var to = IntArray(w * h)
+        repeat(3) {
+            for (across in listOf(true, false)) {
+                for (y in 0 until h) for (x in 0 until w) {
+                    var r = 0
+                    var g = 0
+                    var u = 0
+                    for (d in -2..2) {
+                        val v =
+                            if (across) from[y * w + (x + d).coerceIn(0, w - 1)]
+                            else from[(y + d).coerceIn(0, h - 1) * w + x]
+                        r += Color.red(v)
+                        g += Color.green(v)
+                        u += Color.blue(v)
+                    }
+                    to[y * w + x] = Color.rgb(r / 5, g / 5, u / 5)
+                }
+                from = to.also { to = from }
+            }
+        }
+        return Bitmap.createBitmap(from, w, h, Bitmap.Config.ARGB_8888)
     }
 }
 
@@ -51,10 +152,10 @@ class ShotActivity : Screen() {
     private lateinit var tray: FrameLayout
     private lateinit var top: LinearLayout
     private lateinit var foot: LinearLayout
-    private lateinit var undo: Morph
-    private lateinit var redo: Morph
-    private var mode = Mode.CROP
-    private val modes = HashMap<Mode, ModeButton>()
+    private lateinit var undo: IconKey
+    private lateinit var redo: IconKey
+    private var pen: Pen? = null // None is cropping.
+    private val keys = HashMap<Pen?, IconKey>()
     private var ideas: List<Rect> = emptyList()
     private var saved: Edit? = null
     private var shared = false
@@ -63,12 +164,6 @@ class ShotActivity : Screen() {
 
     override val scrims
         get() = false
-
-    enum class Mode(val label: String, val icon: Int) {
-        CROP("Crop", R.drawable.ic_crop),
-        PEN("Pen", R.drawable.ic_ink_pen),
-        MARKER("Marker", R.drawable.ic_ink_highlighter),
-    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -82,72 +177,69 @@ class ShotActivity : Screen() {
         view = EditView(this, c)
         view.changed = ::refresh
         root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
+        val k = BarColors(c, false)
+        fun key(icon: Int, label: String, click: () -> Unit) =
+            IconKey(this, icon, label, Color.TRANSPARENT, c.ink) { click() }
+        undo = key(R.drawable.ic_undo, "Undo") { view.undo() }
+        redo = key(R.drawable.ic_redo, "Redo") { view.redo() }
         top = row {
-            addView(Morph(this@ShotActivity, R.drawable.ic_close, "Close", c.cardHigh, c.ink) { leave() })
+            addView(key(R.drawable.ic_close, "Close") { leave() })
             addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(undo)
+            addView(redo)
+            addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(key(R.drawable.ic_delete, "Delete") { remove() })
+            addView(key(R.drawable.ic_save, "Save") { save() })
             addView(
-                Morph(this@ShotActivity, R.drawable.ic_delete, "Delete", c.cardHigh, c.ink) {
-                    remove()
-                }
-            )
-            gap(8)
-            addView(
-                Morph(this@ShotActivity, R.drawable.ic_save, "Save", c.second, c.onSecond) { save() }
-            )
-            gap(8)
-            addView(
-                Morph(this@ShotActivity, R.drawable.ic_share, "Share", c.main, c.onMain, 72) {
-                    share()
-                }
+                IconKey(this@ShotActivity, R.drawable.ic_share, "Share", c.main, c.onMain, 64) { share() }
             )
         }
         root.addView(top, FrameLayout.LayoutParams(FILL, WRAP, Gravity.TOP))
         tray = FrameLayout(this)
-        undo = Morph(this, R.drawable.ic_undo, "Undo", Color.TRANSPARENT, c.ink, 44) { view.undo() }
-        redo = Morph(this, R.drawable.ic_redo, "Redo", Color.TRANSPARENT, c.ink, 44) { view.redo() }
+        val bar = FloatBar(this, k)
+        val all = listOf<Pen?>(null) + Pen.entries
+        bar.fill(
+            *all.map { p ->
+                    IconKey(
+                            this,
+                            p?.icon ?: R.drawable.ic_crop,
+                            p?.label ?: "Crop",
+                            Color.TRANSPARENT,
+                            k.ink,
+                        ) {
+                            pick(p)
+                        }
+                        .also {
+                            it.role("android.widget.RadioButton", true)
+                            keys[p] = it
+                        }
+                }
+                .toTypedArray()
+        )
         foot = column {
             gravity = Gravity.CENTER_HORIZONTAL
             clipToPadding = false
             clipChildren = false
             addView(tray, LinearLayout.LayoutParams(FILL, dp(84)))
-            addView(
-                row {
-                    background = round(c.cardHigh, 36)
-                    elevation = dpf(6)
-                    setPadding(dp(10), dp(10), dp(10), dp(10))
-                    for (m in Mode.entries) {
-                        val b = ModeButton(this@ShotActivity, c, m) { pick(m) }
-                        modes[m] = b
-                        addView(b)
-                        gap(2)
-                    }
-                    addView(
-                        View(this@ShotActivity).apply { background = round(c.line, 1) },
-                        LinearLayout.LayoutParams(dp(2), dp(28)).apply {
-                            marginStart = dp(4)
-                            marginEnd = dp(4)
-                        },
-                    )
-                    addView(undo)
-                    addView(redo)
-                },
-                LinearLayout.LayoutParams(WRAP, dp(72)),
-            )
+            addView(bar)
         }
         root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
-        if (motionAllowed() && state == null) {
-            foot.translationY = dpf(120)
-            foot.animate().translationY(0f).setDuration(420).setInterpolator(spring).start()
-            top.translationY = -dpf(80)
-            top.animate().translationY(0f).setDuration(340).setInterpolator(ease).start()
+        val soft = motionAllowed() && state == null
+        fun away(t: Float) {
+            foot.translationY = dpf(200) * t
+            top.translationY = -dpf(140) * t
         }
+        if (soft) away(1f)
         Work.load({ Ideas.read(shot.copy) }) { r ->
             if (r == null || isDestroyed) return@load finish()
-            view.set(r.first, r.second)
-            pick(Mode.CROP)
+            val from = intent.getIntArrayExtra(FROM)?.let { Rect(it[0], it[1], it[2], it[3]) }
+            view.set(r.first, r.second, from.takeIf { state == null })
+            Shots.opened()
+            if (soft) Spring(1f, Spring.Kind.MOVE, show = ::away).go(0f)
+            pick(null)
             Work.load({ Ideas.find(r.first, r.second) }) {
                 ideas = it
-                if (!isDestroyed && mode == Mode.CROP) pick(Mode.CROP)
+                if (!isDestroyed && pen == null) pick(null)
             }
         }
         refresh()
@@ -157,20 +249,43 @@ class ShotActivity : Screen() {
         if (!::foot.isInitialized) return
         top.setPadding(dp(14), insetTop + dp(8), dp(14), 0)
         foot.setPadding(0, 0, 0, insetBottom + dp(14))
-        view.room(insetTop + dp(72), insetBottom + dp(14 + 72 + 84 + 8))
+        view.room(insetTop + dp(64), insetBottom + dp(14 + 64 + 84 + 4))
     }
 
-    private fun pick(m: Mode) {
-        val fresh = mode != m || tray.childCount == 0
-        mode = m
-        view.mode = m
-        modes.forEach { (k, b) -> b.pick(k == m) }
-        val t = if (m == Mode.CROP) crops() else inks()
-        tray.removeAllViews()
-        tray.addView(t, FrameLayout.LayoutParams(FILL, FILL))
-        val line = (t as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
-        if (fresh) line.arrive()
+    private fun pick(p: Pen?) {
+        val was = pen
+        val fresh = was != p || tray.childCount == 0
+        pen = p
+        view.pen = p
+        val k = BarColors(c, false)
+        keys.forEach { (q, b) ->
+            if (q == p) b.pick(true, k.picked, k.onPicked) else b.pick(false, Color.TRANSPARENT, k.ink)
+        }
+        val inks = { q: Pen? -> q != null && q < Pen.PIXELS }
+        // From one pen to the next the colors stay where they are.
+        if (tray.childCount == 0 || p == null || was == null || inks(p) != inks(was)) {
+            val t = if (p == null) crops() else inks(inks(p))
+            tray.removeAllViews()
+            tray.addView(t, FrameLayout.LayoutParams(FILL, FILL))
+            if (fresh) ((t as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.pop()
+        }
         brush()
+    }
+
+    /** What is in the tray springs up, one after the other. */
+    private fun ViewGroup.pop() {
+        if (!motionAllowed()) return
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            v.scaleX = 0f
+            v.scaleY = 0f
+            val s =
+                Spring(0f, Spring.Kind.FAST) {
+                    v.scaleX = it
+                    v.scaleY = it
+                }
+            v.postDelayed({ s.go(1f) }, 22L * i)
+        }
     }
 
     private fun side(fill: LinearLayout.() -> Unit) =
@@ -204,14 +319,14 @@ class ShotActivity : Screen() {
         }
     }
 
-    private fun inks() = side {
-        for (k in INKS) addView(
+    private fun inks(colors: Boolean) = side {
+        if (colors) for (k in INKS) addView(
             Dot(this@ShotActivity, c, k, { ink == k }) {
                 ink = k
                 brush()
             }
         )
-        gap(6)
+        if (colors) gap(6)
         for (s in 0..2) addView(
             Dot(this@ShotActivity, c, null, { size == s }, s) {
                 size = s
@@ -222,7 +337,7 @@ class ShotActivity : Screen() {
 
     private fun brush() {
         view.ink = ink
-        view.thick = (if (mode == Mode.MARKER) MARKER else PEN)[size]
+        view.thick = (pen ?: Pen.INK).sizes[size]
         ((tray.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.let { l ->
             for (i in 0 until l.childCount) (l.getChildAt(i) as? Dot)?.show()
         }
@@ -232,7 +347,7 @@ class ShotActivity : Screen() {
         if (!::undo.isInitialized) return
         for ((b, on) in listOf(undo to view.canUndo, redo to view.canRedo)) {
             b.isEnabled = on
-            b.animate().alpha(if (on) 1f else .32f).setDuration(120).start()
+            b.animate().alpha(if (on) 1f else .38f).setDuration(120).start()
         }
         val l = (tray.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
         for (i in 0 until l.childCount) (l.getChildAt(i) as? CropIdea)?.show()
@@ -255,7 +370,7 @@ class ShotActivity : Screen() {
         val e = view.now
         val f = File(Shots.folder, out())
         Work.slow {
-            FileOutputStream(f).use { Export.write(shot.copy, e, it, f.name) }
+            FileOutputStream(f).use { Export.write(shot.copy, e, it, f.name, view.cover) }
             Work.ui { if (!isDestroyed) Shots.share(this, f) }
         }
     }
@@ -270,7 +385,7 @@ class ShotActivity : Screen() {
         Work.slow {
             val uri =
                 Shots.keep(name, shot.path) { p ->
-                    FileOutputStream(p.fileDescriptor).use { Export.write(shot.copy, e, it, name) }
+                    FileOutputStream(p.fileDescriptor).use { Export.write(shot.copy, e, it, name, view.cover) }
                 }
             Work.ui {
                 if (uri == null) say("Android didn't take the picture.")
@@ -337,6 +452,7 @@ class ShotActivity : Screen() {
         const val COPY = "copy"
         const val PATH = "path"
         const val URI = "uri"
+        const val FROM = "from"
 
         val INKS =
             listOf(
@@ -347,10 +463,6 @@ class ShotActivity : Screen() {
                 Color.BLACK,
                 Color.WHITE,
             )
-
-        /** In parts of the picture's width. */
-        val PEN = floatArrayOf(.006f, .011f, .02f)
-        val MARKER = floatArrayOf(.022f, .038f, .06f)
     }
 }
 
@@ -378,12 +490,20 @@ class EditView(c: Context, private val k: Colors) : View(c) {
     var changed: () -> Unit = {}
     var ink = Color.RED
     var thick = .01f
-    var mode = ShotActivity.Mode.CROP
+
+    /** None is cropping. */
+    var pen: Pen? = null
         set(v) {
-            if (field == v) return
+            val was = field
             field = v
-            fit(true)
+            if ((was == null) != (v == null)) {
+                handles.go(if (v == null) 1f else 0f)
+                fit(true)
+            }
         }
+
+    lateinit var cover: Cover
+        private set
 
     private var up = 0
     private var down = 0
@@ -401,17 +521,35 @@ class EditView(c: Context, private val k: Colors) : View(c) {
     private var grab = 0 // 1 left, 2 top, 4 right, 8 bottom, 16 the whole frame, 32 the picture
     private var px = 0f
     private var py = 0f
-    private var grid = 0f
-    private var run: ValueAnimator? = null
-    private var glide: ValueAnimator? = null
+    private var ox = 0f // From the finger to the side it holds.
+    private var oy = 0f
     private var fingers = 0
+    private val handles = Spring(0f, Spring.Kind.LOOK) { invalidate() }
+    private val grid = Spring(0f, Spring.Kind.LOOK) { invalidate() }
+    private val veils = Spring(0f, Spring.Kind.SLOW) { invalidate() }
+
+    /** Where the picture and the frame come from, where they go, and how far they are. */
+    private val a = FloatArray(7)
+    private val b = FloatArray(7)
+    private val way =
+        Spring(1f, Spring.Kind.MOVE, .001f) { t ->
+            fun of(i: Int) = a[i] + (b[i] - a[i]) * t
+            scale = maxOf(.01f, of(0))
+            x = of(1)
+            y = of(2)
+            if (grab and 31 == 0) {
+                frame.set(of(3), of(4), of(5), of(6))
+                frame.intersect(0f, 0f, whole.right.toFloat(), whole.bottom.toFloat())
+            }
+            place()
+        }
 
     private val pinch =
         ScaleGestureDetector(
             c,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                 override fun onScale(d: ScaleGestureDetector): Boolean {
-                    val s = (scale * d.scaleFactor).coerceIn(least() * .8f, dpf(8))
+                    val s = (scale * d.scaleFactor).coerceIn(least(limits()) * .8f, dpf(8))
                     val q = s / scale
                     x = d.focusX - (d.focusX - x) * q
                     y = d.focusY - (d.focusY - y) * q
@@ -422,26 +560,36 @@ class EditView(c: Context, private val k: Colors) : View(c) {
             },
         )
 
-    fun set(b: Bitmap, size: Rect) {
+    /** [from] is a place on the screen where the picture was already. It grows out of it. */
+    fun set(b: Bitmap, size: Rect, from: Rect?) {
         art = b
         whole = Rect(size)
+        cover = Cover(b, whole)
         past.clear()
         past += Edit(Rect(size), emptyList())
         at = 0
         frame.set(size)
         fit(false)
-        if (motionAllowed()) {
-            alpha = 0f
-            scaleX = .94f
-            scaleY = .94f
-            animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(ease).start()
+        if (motionAllowed() && isLaidOut) {
+            if (from != null) {
+                scale = from.width() / whole.width().toFloat()
+                x = from.left.toFloat()
+                y = from.top.toFloat()
+            } else {
+                scale *= .9f
+                x += width * .05f
+                y += (up + height - down) / 2f * .1f
+            }
+            place()
+            fit(true)
         }
+        handles.go(1f)
+        veils.go(1f)
         changed()
     }
 
     fun free() {
-        run?.cancel()
-        glide?.cancel()
+        way.stop()
         art = null
     }
 
@@ -454,7 +602,14 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         fit(false)
     }
 
-    override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) = fit(false)
+    override fun onSizeChanged(w: Int, h: Int, a: Int, b: Int) {
+        fit(false)
+        // Pulling a side near the edge of the screen shouldn't go back. Android allows this much.
+        val mid = h / 2
+        val far = dp(100)
+        systemGestureExclusionRects =
+            listOf(Rect(0, mid - far, dp(48), mid + far), Rect(w - dp(48), mid - far, w, mid + far))
+    }
 
     // What was done, and back.
 
@@ -473,97 +628,80 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         if (at + by !in past.indices) return
         val was = now.crop
         at += by
-        if (now.crop != was) glide()
+        if (now.crop != was) fit(true, top = true)
         invalidate()
         changed()
     }
 
     fun crop(r: Rect) {
-        if (!ready || r == now.crop) return
-        push(Edit(Rect(r), now.strokes))
-        glide()
-    }
-
-    private fun glide() {
-        glide?.cancel()
-        val to = RectF(now.crop)
-        val from = RectF(frame)
-        if (!motionAllowed()) {
-            frame.set(to)
-            fit(false)
-            return
-        }
-        glide =
-            ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 380
-                interpolator = spring
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    frame.set(
-                        from.left + (to.left - from.left) * t,
-                        from.top + (to.top - from.top) * t,
-                        from.right + (to.right - from.right) * t,
-                        from.bottom + (to.bottom - from.bottom) * t,
-                    )
-                    frame.intersect(RectF(whole))
-                    invalidate()
-                }
-                start()
-            }
-        fit(true)
+        if (!ready) return
+        if (r != now.crop) push(Edit(Rect(r), now.strokes))
+        // Also when it was picked already: then it comes back into view.
+        fit(true, top = true)
     }
 
     // Where the picture is on the screen.
 
-    /** While cropping all of it shows, and while drawing only what is left. */
-    private fun shown() = RectF(if (mode == ShotActivity.Mode.CROP || !ready) whole else now.crop)
+    /** While cropping you can look at all of it, and while drawing only at what is left. */
+    private fun limits() = RectF(if (pen == null || !ready) whole else now.crop)
 
-    private fun least(): Float {
-        val r = shown()
+    /** The scale that shows all of [r], as big as it gets. */
+    private fun least(r: RectF): Float {
         if (r.isEmpty || width == 0) return 1f
-        val w = width - dpf(40)
-        val h = (height - up - down).toFloat()
+        // A cut out part keeps some room around it, so its sides can still be pulled out.
+        val part = pen == null && r.width() < whole.width() - 1
+        val low = pen == null && r.height() < whole.height() - 1
+        val w = width - dpf(if (part) 88 else 40)
+        val h = height - up - down - dpf(if (low) 56 else 0)
         val all = minOf(w / r.width(), h / r.height())
         // A long page would be a thread. It gets a width that can be read, and moves.
-        return maxOf(all, minOf(w * .62f / r.width(), dpf(3)))
+        return minOf(maxOf(all, minOf(w * .62f / r.width(), dpf(3))), dpf(3))
     }
 
-    private fun fit(soft: Boolean) {
-        if (whole.isEmpty || width == 0) return
-        val r = shown()
-        val s = least()
-        val tx = width / 2f - r.centerX() * s
+    /** Brings what is left of the picture into view. [top] starts a long one at its top. */
+    private fun fit(soft: Boolean, top: Boolean = false) {
+        if (whole.isEmpty || width == 0 || !ready) return
+        val r = RectF(now.crop)
+        val s = least(r)
         val h = height - up - down
         val ty =
             if (r.height() * s <= h) up + h / 2f - r.centerY() * s
-            else up - maxOf(r.top, minOf(now.crop.top.toFloat(), r.bottom - h / s)) * s
-        move(s, tx, ty, soft)
+            else if (top || !soft) up - r.top * s
+            else {
+                // Keeps the part that is in the middle.
+                val mid = (up + h / 2f - y) / scale
+                (up + h / 2f - mid * s).coerceIn(up + h - r.bottom * s, up - r.top * s)
+            }
+        move(s, width / 2f - r.centerX() * s, ty, soft)
     }
 
     private fun move(s: Float, tx: Float, ty: Float, soft: Boolean) {
-        run?.cancel()
+        val f = RectF(now.crop)
         if (!soft || !motionAllowed() || !isLaidOut) {
+            way.stop()
             scale = s
             x = tx
             y = ty
+            frame.set(f)
             return place()
         }
-        val s0 = scale
-        val x0 = x
-        val y0 = y
-        run =
-            ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 340
-                interpolator = ease
-                addUpdateListener {
-                    val t = it.animatedValue as Float
-                    scale = s0 + (s - s0) * t
-                    x = x0 + (tx - x0) * t
-                    y = y0 + (ty - y0) * t
-                    place()
-                }
-                start()
-            }
+        a[0] = scale
+        a[1] = x
+        a[2] = y
+        a[3] = frame.left
+        a[4] = frame.top
+        a[5] = frame.right
+        a[6] = frame.bottom
+        b[0] = s
+        b[1] = tx
+        b[2] = ty
+        b[3] = f.left
+        b[4] = f.top
+        b[5] = f.right
+        b[6] = f.bottom
+        way.stop()
+        way.restart(0f)
+        way.go(1f)
     }
 
     private fun place() {
@@ -575,8 +713,8 @@ class EditView(c: Context, private val k: Colors) : View(c) {
 
     /** After a pinch or a push, nothing stays out of reach. */
     private fun settle() {
-        val r = shown()
-        val s = maxOf(scale, least())
+        val r = limits()
+        val s = maxOf(scale, least(r))
         val h = height - up - down
         val q = s / scale
         val cx = width / 2f
@@ -584,6 +722,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         var tx = cx - (cx - x) * q
         var ty = cy - (cy - y) * q
         val w = width - dpf(40)
+        // While cropping the frame may stand anywhere on the screen.
         tx =
             if (r.width() * s <= w) cx - r.centerX() * s
             else tx.coerceIn(width - dpf(20) - r.right * s, dpf(20) - r.left * s)
@@ -597,63 +736,70 @@ class EditView(c: Context, private val k: Colors) : View(c) {
 
     override fun onDraw(g: Canvas) {
         val b = art ?: return
-        val drawing = mode != ShotActivity.Mode.CROP
+        val drawing = pen != null
         g.save()
         g.concat(m)
         if (drawing) {
             clip.rewind()
-            val r = dpf(14) / scale
+            // A whole screenshot has the corners of the screen. One that was cut hardly has any.
+            val r =
+                if (now.crop == whole)
+                    ScreenLook.corner() * whole.width() / minOf(ScreenLook.size().x, ScreenLook.size().y)
+                else dpf(3) / scale
             clip.addRoundRect(frame, r, r, Path.Direction.CW)
             g.clipPath(clip)
         }
         g.drawBitmap(b, null, whole, p)
         // Some lines are see-through, so each is drawn once and in order.
-        for (s in now.strokes) {
-            s.on(line)
-            g.drawPath(s.path, line)
-        }
-        stroke?.let {
-            it.on(line)
-            g.drawPath(it.path, line)
-        }
+        for (s in now.strokes) s.draw(g, line, cover)
+        stroke?.draw(g, line, cover)
         g.restore()
-        if (!drawing) frame(g)
+        if (drawing) {
+            // A white picture on a white page still needs an edge.
+            line.style = Paint.Style.STROKE
+            line.strokeWidth = dpf(1)
+            line.color = fade(k.ink, .14f)
+            clip.transform(m)
+            g.drawPath(clip, line)
+        }
+        if (handles.at > .01f) frame(g, handles.at.coerceAtMost(1f))
         // A long page goes on behind the buttons, but softly.
         veil(g, 0f, up.toFloat())
         veil(g, height.toFloat(), height - down.toFloat())
     }
 
     private fun veil(g: Canvas, from: Float, to: Float) {
+        val much = veils.at.coerceIn(0f, 1f)
         shade.shader =
             android.graphics.LinearGradient(
                 0f,
                 from,
                 0f,
                 to,
-                intArrayOf(k.bg, fade(k.bg, .92f), fade(k.bg, 0f)),
+                intArrayOf(fade(k.bg, much), fade(k.bg, .92f * much), fade(k.bg, 0f)),
                 floatArrayOf(0f, .72f, 1f),
                 android.graphics.Shader.TileMode.CLAMP,
             )
         g.drawRect(0f, minOf(from, to), width.toFloat(), maxOf(from, to), shade)
     }
 
-    private fun frame(g: Canvas) {
+    private fun frame(g: Canvas, seen: Float) {
         val r = RectF(frame)
         m.mapRect(r)
         val all = RectF(whole)
         m.mapRect(all)
         line.style = Paint.Style.FILL
-        line.color = fade(k.bg, .72f)
+        line.color = fade(k.bg, .72f * seen)
         g.save()
         g.clipOutRect(r)
         g.drawRect(all.left - 1, all.top - 1, all.right + 1, all.bottom + 1, line)
         g.restore()
         line.style = Paint.Style.STROKE
         line.strokeCap = Paint.Cap.ROUND
-        if (grid > 0) {
+        if (grid.at > .01f) {
             line.strokeWidth = dpf(1)
             for (i in 1..2) for ((w, c) in listOf(2.5f to Color.BLACK, 1f to Color.WHITE)) {
-                line.color = fade(c, grid * (if (c == Color.BLACK) .25f else .8f))
+                line.color = fade(c, grid.at.coerceAtMost(1f) * seen * (if (c == Color.BLACK) .25f else .8f))
                 line.strokeWidth = dpf(w)
                 val gx = r.left + r.width() * i / 3
                 val gy = r.top + r.height() * i / 3
@@ -661,7 +807,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                 g.drawLine(r.left, gy, r.right, gy, line)
             }
         }
-        line.color = k.main
+        line.color = fade(k.main, seen)
         line.strokeWidth = dpf(2)
         g.drawRect(r, line)
         // Fat corners and bars, easy to see and to hold.
@@ -678,9 +824,9 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         }
         val n = dpf(12)
         // The sides stay in sight on a long page.
-        val seen = (maxOf(r.top, up.toFloat()) + minOf(r.bottom, (height - down).toFloat())) / 2
-        g.drawLine(r.left, seen - n, r.left, seen + n, line)
-        g.drawLine(r.right, seen - n, r.right, seen + n, line)
+        val mid = (maxOf(r.top, up.toFloat()) + minOf(r.bottom, (height - down).toFloat())) / 2
+        g.drawLine(r.left, mid - n, r.left, mid + n, line)
+        g.drawLine(r.right, mid - n, r.right, mid + n, line)
         g.drawLine(r.centerX() - n, r.top, r.centerX() + n, r.top, line)
         g.drawLine(r.centerX() - n, r.bottom, r.centerX() + n, r.bottom, line)
     }
@@ -695,13 +841,19 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         pinch.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                run?.cancel()
+                way.stop()
                 fingers = 1
                 px = e.x
                 py = e.y
-                if (mode == ShotActivity.Mode.CROP) {
+                val pen = pen
+                if (pen == null) {
+                    frame.set(now.crop)
                     grab = edge(e.x, e.y)
-                    if (grab != 32) lines(true)
+                    if (grab != 32) grid.go(1f)
+                    val r = RectF(frame)
+                    m.mapRect(r)
+                    ox = (if (grab and 4 != 0) r.right else r.left) - e.x
+                    oy = (if (grab and 8 != 0) r.bottom else r.top) - e.y
                 } else {
                     val q = to(e)
                     stroke =
@@ -712,7 +864,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                             },
                             ink,
                             thick * whole.width(),
-                            mode == ShotActivity.Mode.MARKER,
+                            pen,
                         )
                     invalidate()
                 }
@@ -723,7 +875,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                 stroke = null
                 if (grab != 0) {
                     frame.set(now.crop)
-                    lines(false)
+                    grid.go(0f)
                 }
                 grab = 0
                 middle(e)
@@ -737,7 +889,7 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                     x += px - ox
                     y += py - oy
                     place()
-                } else if (mode == ShotActivity.Mode.CROP) pull(e)
+                } else if (pen == null) pull(e)
                 else {
                     val q = to(e)
                     val o = floatArrayOf(px, py).also { back.mapPoints(it) }
@@ -754,17 +906,19 @@ class EditView(c: Context, private val k: Colors) : View(c) {
                 val s = stroke
                 stroke = null
                 if (fingers == 2 || grab == 32) settle()
-                else if (e.actionMasked == MotionEvent.ACTION_CANCEL) frame.set(now.crop)
-                else if (mode == ShotActivity.Mode.CROP) {
+                else if (e.actionMasked == MotionEvent.ACTION_CANCEL) fit(true)
+                else if (pen == null) {
                     val r = Rect()
                     frame.round(r)
                     if (r != now.crop) push(Edit(r, now.strokes))
+                    grab = 0
+                    fit(true)
                 } else if (s != null) {
                     val q = to(e)
                     s.path.lineTo(q[0], q[1])
                     push(Edit(now.crop, now.strokes + s))
                 }
-                lines(false)
+                grid.go(0f)
                 grab = 0
                 fingers = 0
                 invalidate()
@@ -806,102 +960,89 @@ class EditView(c: Context, private val k: Colors) : View(c) {
     }
 
     private fun pull(e: MotionEvent) {
-        val dx = (e.x - px) / scale
-        val dy = (e.y - py) / scale
         if (grab == 32) {
             x += e.x - px
             y += e.y - py
             place()
-        } else {
-            val least = minOf(whole.width(), whole.height()) * .06f
-            val w = RectF(whole)
-            if (grab == 16)
-                frame.offset(
-                    dx.coerceIn(w.left - frame.left, w.right - frame.right),
-                    dy.coerceIn(w.top - frame.top, w.bottom - frame.bottom),
-                )
-            if (grab and 1 != 0)
-                frame.left = (frame.left + dx).coerceIn(w.left, frame.right - least)
-            if (grab and 4 != 0)
-                frame.right = (frame.right + dx).coerceIn(frame.left + least, w.right)
-            if (grab and 2 != 0)
-                frame.top = (frame.top + dy).coerceIn(w.top, frame.bottom - least)
-            if (grab and 8 != 0)
-                frame.bottom = (frame.bottom + dy).coerceIn(frame.top + least, w.bottom)
-            invalidate()
         }
         px = e.x
         py = e.y
+        if (grab == 32) return
+        hold()
+        if (!following && outside()) {
+            following = true
+            postOnAnimation(follow)
+        }
     }
 
-    private var fading: ValueAnimator? = null
+    /** The side that is held goes to the finger. */
+    private fun hold() {
+        val qx = (px + ox - x) / scale
+        val qy = (py + oy - y) / scale
+        val least = minOf(whole.width(), whole.height()) * .06f
+        val w = RectF(whole)
+        if (grab == 16)
+            frame.offsetTo(
+                qx.coerceIn(w.left, w.right - frame.width()),
+                qy.coerceIn(w.top, w.bottom - frame.height()),
+            )
+        if (grab and 1 != 0) frame.left = qx.coerceIn(w.left, frame.right - least)
+        if (grab and 4 != 0) frame.right = qx.coerceIn(frame.left + least, w.right)
+        if (grab and 2 != 0) frame.top = qy.coerceIn(w.top, frame.bottom - least)
+        if (grab and 8 != 0) frame.bottom = qy.coerceIn(frame.top + least, w.bottom)
+        invalidate()
+    }
 
-    private fun lines(on: Boolean) {
-        fading?.cancel()
-        fading =
-            ValueAnimator.ofFloat(grid, if (on) 1f else 0f).apply {
-                duration = 160
-                addUpdateListener {
-                    grid = it.animatedValue as Float
-                    invalidate()
+    // When the finger pulls a side out of view, the picture makes room for it.
+
+    private var following = false
+    private val follow =
+        object : Runnable {
+            override fun run() {
+                if (grab == 0 || grab == 32 || art == null || !outside()) {
+                    following = false
+                    return
                 }
-                start()
+                val r = RectF(frame)
+                val s = least(r)
+                val h = height - up - down
+                val near = .14f
+                if (s < scale * .995f) {
+                    val q = scale + (s - scale) * near
+                    val tx = width / 2f - r.centerX() * q
+                    val ty = up + h / 2f - r.centerY() * q
+                    x += (tx - x) * near
+                    y += (ty - y) * near
+                    scale = q
+                } else {
+                    // It can't get smaller, so it moves along.
+                    val step = dpf(9)
+                    val box = RectF(frame)
+                    m.mapRect(box)
+                    if (sideUp(box)) y += step
+                    if (sideDown(box)) y -= step
+                    if (grab and 1 != 0 && box.left < dpf(18)) x += step
+                    if (grab and 4 != 0 && box.right > width - dpf(18)) x -= step
+                }
+                place()
+                hold()
+                postOnAnimation(this)
             }
-    }
-}
-
-/** A tool of the editor. The one in use grows and says its name. */
-@SuppressLint("ViewConstructor")
-class ModeButton(a: Screen, private val c: Colors, m: ShotActivity.Mode, click: () -> Unit) :
-    LinearLayout(a) {
-    private val back = round(Color.TRANSPARENT, 26)
-    private val icon = a.icon(m.icon, c.ink)
-    private val name = a.text(m.label, 15, 650, c.onMain).apply { maxLines = 1 }
-    private val full by lazy {
-        name.measure(0, 0)
-        name.measuredWidth + dp(10)
-    }
-    private var on = false
-    private var run: ValueAnimator? = null
-
-    init {
-        gravity = Gravity.CENTER
-        background = pressable(back, c.ink, 26)
-        addView(icon)
-        addView(name, LayoutParams(0, WRAP))
-        layoutParams = LayoutParams(WRAP, dp(52))
-        setPadding(dp(14), 0, dp(14), 0)
-        contentDescription = m.label
-        role("android.widget.RadioButton", true)
-        setOnClickListener {
-            it.tick()
-            click()
         }
-    }
 
-    fun pick(v: Boolean) {
-        isSelected = v
-        if (v == on) return
-        on = v
-        run?.cancel()
-        fun at(t: Float) {
-            val q = t.coerceIn(0f, 1f)
-            back.setColor(fade(c.main, q))
-            icon.imageTintList =
-                android.content.res.ColorStateList.valueOf(Colors.mix(c.ink, c.onMain, q))
-            name.alpha = q
-            name.setPadding(dp(10), 0, 0, 0)
-            name.layoutParams = name.layoutParams.apply { width = (full * maxOf(0f, t)).toInt() }
-        }
-        val from = if (v) 0f else 1f
-        if (!motionAllowed()) return at(1 - from)
-        run =
-            ValueAnimator.ofFloat(from, 1 - from).apply {
-                duration = 320
-                interpolator = if (v) spring else ease
-                addUpdateListener { at(it.animatedValue as Float) }
-                start()
-            }
+    private fun sideUp(b: RectF) =
+        (grab and 2 != 0 || grab == 16) && b.top < up + dpf(4) && frame.top > whole.top
+
+    private fun sideDown(b: RectF) =
+        (grab and 8 != 0 || grab == 16) && b.bottom > height - down - dpf(4) && frame.bottom < whole.bottom
+
+    private fun outside(): Boolean {
+        val b = RectF(frame)
+        m.mapRect(b)
+        return sideUp(b) ||
+            sideDown(b) ||
+            (grab and 1 != 0 || grab == 16) && b.left < dpf(18) && frame.left > whole.left ||
+            (grab and 4 != 0 || grab == 16) && b.right > width - dpf(18) && frame.right < whole.right
     }
 }
 
@@ -917,9 +1058,10 @@ class Dot(
 ) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shape = Path()
-    private var t = 0f
-    private var was = false
-    private var run: ValueAnimator? = null
+    private var was = on()
+    private val grow = Spring(if (was) 1f else 0f, Spring.Kind.FAST) { invalidate() }
+    private val t
+        get() = grow.at
 
     init {
         layoutParams = LinearLayout.LayoutParams(dp(36), dp(56))
@@ -931,8 +1073,6 @@ class Dot(
             it.tick()
             click()
         }
-        was = on()
-        t = if (was) 1f else 0f
         isSelected = was
     }
 
@@ -941,17 +1081,7 @@ class Dot(
         isSelected = v
         if (v == was) return
         was = v
-        run?.cancel()
-        run =
-            ValueAnimator.ofFloat(t, if (v) 1f else 0f).apply {
-                duration = if (motionAllowed()) 320 else 0
-                interpolator = if (v) spring else ease
-                addUpdateListener {
-                    t = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
+        grow.go(if (v) 1f else 0f)
     }
 
     override fun onDraw(g: Canvas) {
@@ -1008,7 +1138,7 @@ class CropIdea(c: Context, private val k: Colors, private val v: EditView, priva
         val h = height.toFloat()
         p.style = Paint.Style.FILL
         p.color = if (isSelected) k.main else k.cardHigh
-        val out = dpf(if (isSelected) 14 else 18)
+        val out = dpf(if (isSelected) 8 else 12)
         g.drawRoundRect(0f, 0f, w, h, out, out, p)
         val e = dpf(if (isSelected) 3 else 2)
         val s = b.width / v.whole.width().toFloat()
@@ -1022,7 +1152,7 @@ class CropIdea(c: Context, private val k: Colors, private val v: EditView, priva
         val to = RectF(x, y, x + src.width() * q, y + src.height() * q)
         clip.rewind()
         // One that fills the button has its corners too.
-        val corner = if (to.width() > w - 3 * e && to.height() > h - 3 * e) out - e else dpf(5)
+        val corner = if (to.width() > w - 3 * e && to.height() > h - 3 * e) out - e else dpf(2)
         clip.addRoundRect(to, corner, corner, Path.Direction.CW)
         g.save()
         g.clipPath(clip)
@@ -1192,11 +1322,11 @@ object Export {
     const val BIG = 8_000_000L
     private const val PIECE = 512
 
-    fun write(from: File, e: Edit, to: FileOutputStream, name: String) {
+    fun write(from: File, e: Edit, to: FileOutputStream, name: String, cover: Cover) {
         val r = BitmapRegionDecoder.newInstance(from.path)
         try {
             val w = e.crop.width()
-            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
             /** Fills [b] with what starts at [top]. The file is read in pieces here too. */
             fun fill(b: Bitmap, top: Int) {
@@ -1209,10 +1339,7 @@ object Export {
                     g.drawBitmap(part, e.crop.left.toFloat(), y.toFloat(), null)
                     part.recycle()
                 }
-                for (s in e.strokes) {
-                    s.on(p)
-                    g.drawPath(s.path, p)
-                }
+                for (s in e.strokes) s.draw(g, p, cover)
             }
             if (w.toLong() * e.crop.height() <= BIG) {
                 val b = Bitmap.createBitmap(w, e.crop.height(), Bitmap.Config.ARGB_8888)
@@ -1251,27 +1378,31 @@ fun Page.shotTool() {
             // The bar, as it really looks.
             val u = w / 100
             val y = h - 9 * u
-            p.color = c.main
-            g.drawRoundRect(6 * u, y - 40 * u, 30 * u, y, 7 * u, 7 * u, p)
+            val k = BarColors(c, true)
+            p.color = k.box
+            g.drawRoundRect(6 * u, y - 43 * u, 27 * u, y, 3 * u, 3 * u, p)
             p.color = c.bg
-            g.drawRoundRect(8 * u, y - 38 * u, 28 * u, y - 2 * u, 5 * u, 5 * u, p)
+            g.drawRoundRect(7.2f * u, y - 41.8f * u, 25.8f * u, y - 1.2f * u, 2 * u, 2 * u, p)
             p.color = fade(c.soft, .55f)
             for (i in 0..4) g.drawRoundRect(
-                11 * u,
-                y - (34 - 6 * i) * u,
-                (if (i % 3 == 2) 19 else 25) * u,
-                y - (31.5f - 6 * i) * u,
+                10 * u,
+                y - (36 - 7 * i) * u,
+                (if (i % 3 == 2) 17 else 23) * u,
+                y - (33.5f - 7 * i) * u,
                 u,
                 u,
                 p,
             )
-            p.color = c.cardHigh
-            g.drawRoundRect(34 * u, y - 23 * u, 94 * u, y, 11.5f * u, 11.5f * u, p)
-            for ((i, x) in listOf(46f, 61.5f, 74f, 86.5f).withIndex()) {
-                p.color = if (i == 0) c.main else c.second
-                val r = if (i == 0) 8.5f else 5.6f
-                g.drawRoundRect((x - r) * u, y - 17.5f * u, (x + r) * u, y - 5.5f * u, 6 * u, 6 * u, p)
-            }
+            p.color = k.fab
+            g.drawRoundRect(30 * u, y - 18.5f * u, 47 * u, y - 1.5f * u, 5 * u, 5 * u, p)
+            p.color = k.box
+            g.drawRoundRect(49 * u, y - 20 * u, 95 * u, y, 10 * u, 10 * u, p)
+            p.color = k.main
+            g.drawRoundRect(51.5f * u, y - 16 * u, 70 * u, y - 4 * u, 6 * u, 6 * u, p)
+            p.color = k.ink
+            for (x in listOf(77f, 88f)) g.drawCircle(x * u, y - 10 * u, 3 * u, p)
+            p.color = k.onFab
+            g.drawCircle(38.5f * u, y - 10 * u, 2.6f * u, p)
         }
     hero(phone, 200)
     live { phone.invalidate() }
@@ -1300,9 +1431,12 @@ fun Page.shotTool() {
             "Samsung shows its own bar too, so turn that one off: Settings, Advanced features, Screenshots and screen recorder, then the toolbar switch."
         )
     note(
+        "The arrows go down one step for each press, or keep going while you hold them. Tap the picture when you have enough."
+    )
+    note(
         "Scrolling can't work in games, maps and video feeds, or in apps that don't allow screenshots. When a page changes too much, it stops and you keep what it has. Android's own Settings hide the bar."
     )
     how(
-        "Android says when any picture is new, and the shell then looks for a fresh file in the screenshot folders. To scroll, it drags the page, takes pictures and joins the rows that match. A long picture is written row by row, so it takes little memory."
+        "Android says when any picture is new, and the shell then looks for a fresh file in the screenshot folders. To go down, it drags the page, takes pictures and joins the rows that match. A long picture is written row by row, so it takes little memory."
     )
 }

@@ -285,6 +285,11 @@ object Shell {
         return Res(said[0] == '1', said.drop(1).ifEmpty { null })
     }
 
+    /** One step further down. */
+    fun moreScroll() {
+        call(ShellService.MORE, {}) {}
+    }
+
     fun stopScroll() {
         call(ShellService.STOP, {}) {}
     }

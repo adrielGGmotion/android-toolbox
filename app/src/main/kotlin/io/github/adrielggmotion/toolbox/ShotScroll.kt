@@ -54,71 +54,116 @@ object ShotShell {
         return f.delete()
     }
 
+    const val READY = 0
+    const val END = 1
+
     @Volatile private var stopped = false
+    private val presses = java.util.concurrent.Semaphore(0)
 
     fun stop() {
         stopped = true
+        presses.release()
+    }
+
+    /** Goes down one step more. Pressing faster than the page moves doesn't add up. */
+    fun more() {
+        if (presses.availablePermits() == 0) presses.release()
     }
 
     /**
-     * Scrolls the page that is open and joins what it sees into one long PNG. [tell] hears how many
-     * screens it has so far. The answer is empty when it reached the end, else it says why it
-     * stopped. Without a single step it throws.
+     * Goes down the page that is open, one step each time [more] is called, and joins what it sees
+     * into one long PNG. It never goes up. [tell] gets every new part as a small picture. The answer
+     * is empty when the person stopped or the page ended, else it says why it stopped. Without a
+     * single step it throws.
      */
     fun scroll(to: ParcelFileDescriptor, most: Int, tell: IBinder?): String {
         stopped = false
+        presses.drainPermits()
+        presses.release() // The press that started it.
         val eye = Eye()
         val w = eye.w
         val h = eye.h
         FileOutputStream(to.fileDescriptor).use { out ->
             val png = PngWriter(out, w)
-            val stitch = Stitch(w, h) { px, at -> png.rgba(px, at) }
+            val small = Small(w)
+            val stitch =
+                Stitch(w, h) { px, at ->
+                    png.rgba(px, at)
+                    small.row(px, at)
+                }
             var spare = Stitch.Shot(eye.space(), 0, h)
-            var now = Stitch.Shot(eye.space(), 0, h)
-            now.at = eye.look(now.px)
+            var now = Stitch.Shot(eye.first, eye.start, h)
             stitch.begin(now)
             if (stitch.blank(now)) throw Refused("This app doesn't let its screen be captured.")
             var steps = 0
-            var still = 0
-            var lost = 0
             var why = ""
-            // One finger length first. When a page moves less than that, the end is near.
-            while (!stopped) {
-                if (png.rows > h * (most - 1)) {
-                    why = "It's $most screens long, the most you allow."
-                    break
-                }
-                // When it went too far to compare, a bit back finds the place again.
-                if (lost == 0) Hand.swipe(w * .5f, h * .74f, h * .3f)
-                else Hand.swipe(w * .5f, h * .34f, h * .6f)
-                Thread.sleep(160)
-                var step = Stitch.Step.LOST
-                for (wait in longArrayOf(0, 350, 700)) {
-                    Thread.sleep(wait)
-                    spare.at = eye.look(spare.px)
-                    step = stitch.add(spare)
-                    if (step == Stitch.Step.MOVED) break
-                }
+            var end = false
+
+            /** Looks at the page after it moved by about [far]. */
+            fun look(far: Int): Stitch.Step {
+                spare.at = eye.look(spare.px)
+                val step = stitch.add(spare, far)
                 if (step == Stitch.Step.MOVED) {
                     steps++
-                    still = 0
-                    lost = 0
                     val free = now
                     now = spare
                     spare = free
-                    tell?.say(10 + png.rows * 10 / h)
-                } else if (step == Stitch.Step.SAME) {
-                    lost = 0
-                    if (++still == 2 || steps == 0 && still == 1) break
-                } else if (++lost == 4) {
-                    why = "The page changed too much to go on."
-                    break
                 }
+                return step
+            }
+            while (!stopped) {
+                // Nobody pressed anything for a while, so they have what they wanted.
+                if (!presses.tryAcquire(90, java.util.concurrent.TimeUnit.SECONDS) || stopped) break
+                if (end) break
+                // The finger stays down between the two halves, so the page can't slide away.
+                val half = (h * HALF).toInt()
+                val x = w * .5f
+                Hand.down(x, h * .74f)
+                var y = h * .74f
+                var step = Stitch.Step.SAME
+                var behind = 0 // How far the finger went without the page.
+                try {
+                    for (part in 0..1) {
+                        Hand.drag(x, y, y - half)
+                        y -= half
+                        behind += half
+                        Thread.sleep(70)
+                        step = look(behind)
+                        if (step == Stitch.Step.MOVED) behind -= stitch.moved
+                    }
+                } finally {
+                    Hand.up(x, y)
+                }
+                // The page didn't come along all the way. At its end it stretches, and a busy one is
+                // late. Once it rests, it can be told.
+                var still = 0
+                for (wait in longArrayOf(250, 400, 600, 800)) {
+                    if (behind < h / 20) break
+                    Thread.sleep(wait)
+                    step = look(behind)
+                    if (step == Stitch.Step.MOVED) {
+                        behind -= stitch.moved
+                        still = 0
+                    } else if (step == Stitch.Step.SAME && ++still == 2) break
+                }
+                when {
+                    step == Stitch.Step.LOST -> {
+                        end = true
+                        why = "The page changed too much to go on."
+                    }
+                    still == 2 -> end = true
+                    png.rows > h * (most - 1) -> {
+                        end = true
+                        why = "It's $most screens long, the most you allow."
+                    }
+                }
+                if (end && steps == 0) break
+                tell?.say(if (end) END else READY, small.take(), small.rest(stitch))
             }
             if (steps == 0)
                 throw Refused(
-                    if (why.isEmpty() && !stopped) "This page doesn't scroll."
-                    else if (stopped) "Stopped before it could scroll." else why
+                    if (stopped) "Stopped before it could scroll."
+                    else why.ifEmpty { "This page doesn't scroll." }
                 )
             stitch.end()
             png.finish()
@@ -126,15 +171,58 @@ object ShotShell {
         }
     }
 
-    private fun IBinder.say(tenths: Int) {
+    private const val HALF = .21f
+
+    private fun IBinder.say(state: Int, news: Small.Part, rest: Small.Part) {
         val p = Parcel.obtain()
         try {
-            p.writeInt(tenths)
+            p.writeInt(state)
+            for (s in listOf(news, rest)) {
+                p.writeInt(s.w)
+                p.writeInt(s.h)
+                p.writeByteArray(s.px)
+            }
             transact(1, p, null, IBinder.FLAG_ONEWAY)
         } catch (_: android.os.RemoteException) {
             stopped = true // The app is gone, so nobody waits for this anymore.
         } finally {
             p.recycle()
+        }
+    }
+
+    /** Every so many pixels of what was joined, for the small picture in the bar. */
+    private class Small(private val w: Int) {
+        class Part(val w: Int, val h: Int, val px: ByteArray)
+
+        private val every = maxOf(1, w / 150)
+        private val wide = w / every
+        private val out = java.io.ByteArrayOutputStream()
+        private var n = 0
+
+        fun row(px: ByteArray, at: Int) {
+            if (n++ % every == 0) put(out, px, at)
+        }
+
+        private fun put(to: java.io.ByteArrayOutputStream, px: ByteArray, at: Int) {
+            for (x in 0 until wide) {
+                val i = at + x * every * 4
+                val v =
+                    (px[i].toInt() and 0xF8 shl 8) or
+                        (px[i + 1].toInt() and 0xFC shl 3) or
+                        (px[i + 2].toInt() and 0xFF shr 3)
+                to.write(v)
+                to.write(v shr 8)
+            }
+        }
+
+        fun take() = Part(wide, out.size() / (wide * 2), out.toByteArray()).also { out.reset() }
+
+        /** What is on the screen but not joined yet. */
+        fun rest(s: Stitch): Part {
+            val o = java.io.ByteArrayOutputStream()
+            var i = 0
+            s.waiting { px, at -> if (i++ % every == 0) put(o, px, at) }
+            return Part(wide, o.size() / (wide * 2), o.toByteArray())
         }
     }
 
@@ -146,8 +234,19 @@ object ShotShell {
         var h = 0
             private set
 
+        /** The first look, which also tells how big the screen is. */
+        val first: ByteArray
+        val start: Int
+
         init {
-            open { s, _ -> s.close() }
+            var px = ByteArray(0)
+            var at = 0
+            open { s, head ->
+                px = space()
+                at = fill(s, head, px)
+            }
+            first = px
+            start = at
         }
 
         fun space() = ByteArray(w * h * 4 + 64)
@@ -176,22 +275,25 @@ object ShotShell {
         /** Where the pixels start in [px]. */
         fun look(px: ByteArray): Int {
             var at = 0
-            open { s, start ->
-                start.copyInto(px)
-                var size = start.size
-                while (size < px.size) {
-                    val n = s.read(px, size, px.size - size)
-                    if (n < 0) break
-                    size += n
-                }
-                at = size - w * h * 4
-                if (at !in 12..64) throw Refused("No picture of the screen.")
+            open { s, start -> at = fill(s, start, px) }
+            return at
+        }
+
+        private fun fill(s: DataInputStream, start: ByteArray, px: ByteArray): Int {
+            start.copyInto(px)
+            var size = start.size
+            while (size < px.size) {
+                val n = s.read(px, size, px.size - size)
+                if (n < 0) break
+                size += n
             }
+            val at = size - w * h * 4
+            if (at !in 12..64) throw Refused("No picture of the screen.")
             return at
         }
     }
 
-    /** One finger that drags without throwing: it rests before it lifts, so the page stops too. */
+    /** One finger that drags without throwing. */
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi")
     private object Hand {
         private val send: ((InputEvent) -> Unit)? =
@@ -212,32 +314,43 @@ object ShotShell {
                     }
                 }
 
-        fun swipe(x: Float, y0: Float, y1: Float) {
-            val put = send
-            if (put == null) {
-                ProcessBuilder("input", "swipe", "$x", "$y0", "$x", "$y1", "1200").start().waitFor()
-                Thread.sleep(500)
+        private var since = 0L
+
+        private fun touch(what: Int, x: Float, y: Float) {
+            val e = MotionEvent.obtain(since, SystemClock.uptimeMillis(), what, x, y, 0)
+            e.source = InputDevice.SOURCE_TOUCHSCREEN
+            send?.invoke(e)
+            e.recycle()
+        }
+
+        fun down(x: Float, y: Float) {
+            since = SystemClock.uptimeMillis()
+            touch(MotionEvent.ACTION_DOWN, x, y)
+        }
+
+        /** Starts quick and ends slow, like a real finger. */
+        fun drag(x: Float, y0: Float, y1: Float) {
+            if (send == null) {
+                ProcessBuilder("input", "swipe", "$x", "$y0", "$x", "$y1", "900").start().waitFor()
+                Thread.sleep(400)
                 return
             }
-            val down = SystemClock.uptimeMillis()
-            fun touch(what: Int, y: Float) {
-                val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), what, x, y, 0)
-                e.source = InputDevice.SOURCE_TOUCHSCREEN
-                put(e)
-                e.recycle()
+            for (i in 1..STEPS) {
+                Thread.sleep(8)
+                val t = 1 - i / STEPS.toFloat()
+                touch(MotionEvent.ACTION_MOVE, x, y0 + (y1 - y0) * (1 - t * t * t))
             }
-            touch(MotionEvent.ACTION_DOWN, y0)
-            val steps = 26
-            for (i in 1..steps) {
-                Thread.sleep(12)
-                val t = 1 - i / steps.toFloat()
-                touch(MotionEvent.ACTION_MOVE, y0 + (y1 - y0) * (1 - t * t))
-            }
-            repeat(10) {
-                Thread.sleep(18)
-                touch(MotionEvent.ACTION_MOVE, y1)
-            }
-            touch(MotionEvent.ACTION_UP, y1)
         }
+
+        /** Rests before it lifts, so the page doesn't go on by itself. */
+        fun up(x: Float, y: Float) {
+            repeat(4) {
+                touch(MotionEvent.ACTION_MOVE, x, y)
+                Thread.sleep(16)
+            }
+            touch(MotionEvent.ACTION_UP, x, y)
+        }
+
+        private const val STEPS = 26
     }
 }

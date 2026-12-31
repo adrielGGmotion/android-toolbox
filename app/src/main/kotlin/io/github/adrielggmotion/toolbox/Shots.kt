@@ -96,6 +96,16 @@ object Shots {
                 ParcelFileDescriptor.AutoCloseInputStream(s.file).use { i ->
                     copy.outputStream().use { i.copyTo(it) }
                 }
+                // Some phones are still writing it.
+                for (n in 1..10) {
+                    if (whole(copy)) break
+                    Thread.sleep(150)
+                    Shell.shot(after)?.takeIf { it.path == s.path }?.let { more ->
+                        ParcelFileDescriptor.AutoCloseInputStream(more.file).use { i ->
+                            copy.outputStream().use { i.copyTo(it) }
+                        }
+                    }
+                }
                 if (cfg.flag("alone", !isSamsung))
                     Shell.run("cmd activity broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
                 return offer(ShotFile(copy, s.path, null))
@@ -104,8 +114,23 @@ object Shots {
         }
     }
 
+    /** A PNG and a JPEG both say when they end. */
+    private fun whole(f: File): Boolean {
+        if (f.length() < 12) return false
+        val end = ByteArray(8)
+        java.io.RandomAccessFile(f, "r").use {
+            it.seek(f.length() - 8)
+            it.readFully(end)
+        }
+        return when (kind(f.name)) {
+            "image/png" -> String(end, 0, 4, Charsets.ISO_8859_1) == "IEND"
+            // Some phones put more behind the picture, so only an empty end means it isn't done.
+            else -> end.any { it != 0.toByte() }
+        }
+    }
+
     fun offer(s: ShotFile) {
-        val art = thumb(s.copy, dp(64), dp(112)) ?: return
+        val art = thumb(s.copy, dp(ShotBar.WIDE), dp(ShotBar.TALL)) ?: return
         Work.ui {
             bar?.close()
             bar = ShotBar(s, art, cfg.int("stay", 6)).also { it.show() }
@@ -125,13 +150,21 @@ object Shots {
         if (clean) Work.slow { b.shot.copy.delete() }
     }
 
-    fun edit(s: ShotFile) =
+    /** [from] is where the small picture is on the screen, so the big one can grow out of it. */
+    fun edit(s: ShotFile, from: android.graphics.Rect? = null) =
         app.startActivity(
             Intent(app, ShotActivity::class.java)
                 .putExtra(ShotActivity.COPY, s.copy.path)
                 .putExtra(ShotActivity.PATH, s.path)
                 .putExtra(ShotActivity.URI, s.uri?.toString())
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(ShotActivity.FROM, from?.let { intArrayOf(it.left, it.top, it.right, it.bottom) })
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            android.app.ActivityOptions.makeCustomAnimation(app, R.anim.soft_in, R.anim.stay)
+                .apply {
+                    if (android.os.Build.VERSION.SDK_INT >= 33)
+                        splashScreenStyle = android.window.SplashScreen.SPLASH_SCREEN_STYLE_SOLID_COLOR
+                }
+                .toBundle(),
         )
 
     fun share(c: Context, f: File) {
@@ -212,15 +245,22 @@ object Shots {
         }
     }
 
-    /** Scrolls the open app and joins what it shows. The bar stays, but no picture has it. */
-    fun scroll(b: ShotBar, stop: ShotBar.Run) = Work.slow {
+    /**
+     * Goes down the open app one step for each press, and joins what it shows. The bar stays, but no
+     * picture has it.
+     */
+    fun scroll(b: ShotBar) = Work.slow {
         val time = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT)
         val name = "Screenshot_${time.format(java.util.Date())}_long.png"
         val f = File(folder, name)
         val ear =
             object : Binder() {
                 override fun onTransact(c: Int, d: Parcel, r: Parcel?, flags: Int): Boolean {
-                    if (c == 1) d.readInt().let { n -> Work.ui { stop.count(n) } }
+                    if (c != 1) return super.onTransact(c, d, r, flags)
+                    val state = d.readInt()
+                    val news = strip(d)
+                    val rest = strip(d)
+                    Work.ui { b.stepped(state, news, rest) }
                     return true
                 }
             }
@@ -231,6 +271,7 @@ object Shots {
                 )
                 .use { Shell.scrollShot(it, cfg.int("most", 15), ear) }
         if (!r.ok) {
+            f.delete()
             Work.ui { b.back(r.msg ?: "That didn't work here.") }
             return@slow
         }
@@ -240,13 +281,24 @@ object Shots {
                     ParcelFileDescriptor.AutoCloseOutputStream(out).use { i.copyTo(it) }
                 }
             }
-        val next = ShotFile(f, null, uri)
-        val art = thumb(f, dp(64), dp(112))
-        Work.ui {
-            b.close()
-            if (art != null) bar = ShotBar(next, art, 9, r.msg).also { it.show() }
+        val before = b.shot.copy
+        Work.ui { b.became(ShotFile(f, null, uri), r.msg) }
+        before.delete()
+    }
+
+    /** A few rows of the page, small, as the shell sends them. */
+    private fun strip(d: Parcel): Bitmap? {
+        val w = d.readInt()
+        val h = d.readInt()
+        val px = d.createByteArray() ?: return null
+        if (w < 1 || h < 1 || px.size != w * h * 2) return null
+        return Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565).apply {
+            copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(px))
         }
     }
+
+    /** The editor shows the picture now, right where the bar had it. */
+    fun opened() = bar?.leave() ?: Unit
 }
 
 /** Hands out the copy that is shared, and only to the app that was picked. */
@@ -282,14 +334,26 @@ class ShotProvider : ContentProvider() {
  * A window over other apps that screenshots don't see. The views live in a surface of their own,
  * and the shell can leave that one out.
  */
-class GhostWindow(private val body: View, private val w: Int, private val h: Int, up: Int) {
+class GhostWindow(
+    private val body: View,
+    private val w: Int,
+    private val h: Int,
+    up: Int,
+    private val outside: () -> Unit,
+) {
     @Volatile
     var unseen = false
         private set
 
     private var host: SurfaceControlViewHost? = null
+
+    @SuppressLint("ClickableViewAccessibility")
     private val view =
         SurfaceView(app).apply {
+            setOnTouchListener { _, e ->
+                if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) outside()
+                false
+            }
             setZOrderOnTop(true)
             holder.setFormat(PixelFormat.TRANSLUCENT)
             holder.addCallback(
@@ -306,6 +370,7 @@ class GhostWindow(private val body: View, private val w: Int, private val h: Int
         Windows.params(w, h).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             y = up
+            flags = flags or android.view.WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         }
 
     fun show() = Windows.wm.addView(view, lp)
@@ -330,134 +395,141 @@ class GhostWindow(private val body: View, private val w: Int, private val h: Int
     }
 }
 
-/** What shows after a screenshot: a small picture of it, and what to do with it. */
+/**
+ * What shows after a screenshot: a small picture of it, and Material's floating toolbar with what to
+ * do with it. The button beside the toolbar goes down the page, one step for each press.
+ */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-class ShotBar(val shot: ShotFile, art: Bitmap, private val stay: Int, private val said: String? = null) {
+class ShotBar(var shot: ShotFile, art: Bitmap, private val stay: Int) {
     private val c = Colors(app)
-    private val high = dp(136)
-    private val wide = minOf(ScreenLook.size().x, dp(400))
+    private val k = BarColors(c, true)
+    private val picture = Picture(app, art, k)
+    private val fab = FabKey(app, R.drawable.ic_keyboard_double_arrow_down, "Scroll down", k) { down() }
+    private val bar = FloatBar(app, k, fab)
     private val row = LinearLayout(app).apply { gravity = Gravity.BOTTOM }
-    private val pill = LinearLayout(app).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val picture = Picture(app, art, c)
-    private val body =
-        FrameLayout(app).apply {
-            clipChildren = false
-            clipToPadding = false
-        }
+    private val body = FrameLayout(app)
+    private val wide = minOf(ScreenLook.size().x, dp(400))
     private var window: GhostWindow? = null
-    private var ended = false
-    private val leave = Runnable { close() }
+    private val bye = Runnable { close() }
     private var delete: Runnable? = null
+    private var ended = false
+
+    private enum class Mode {
+        IDLE, // Choose what to do.
+        SCROLL, // Each press goes down one step.
+        WORK, // It goes down right now, or joins.
+        END, // The page has no more.
+    }
+
+    private var mode = Mode.IDLE
+        set(v) {
+            field = v
+            free = android.os.SystemClock.uptimeMillis() + 300
+        }
+
+    private var free = 0L
+    private var held = false
+    private var again = false
+    private val rise = Spring(0f, Spring.Kind.MOVE) { row.translationY = (1 - it) * dpf(170) }
+    private val middle = Spring(0f, Spring.Kind.MOVE, .5f) { row.translationX = it }
 
     init {
-        pill.background = round(c.cardHigh, 36).apply { setStroke(dp(1), fade(c.ink, .1f)) }
-        pill.elevation = dpf(6)
-        pill.setPadding(dp(10), dp(10), dp(10), dp(10))
-        row.clipChildren = false
-        row.clipToPadding = false
-        row.addView(picture, LinearLayout.LayoutParams(dp(64), dp(112)))
-        row.addView(pill, LinearLayout.LayoutParams(WRAP, dp(72)).apply { marginStart = dp(10) })
+        for (v in listOf(row, body)) {
+            v.clipChildren = false
+            v.clipToPadding = false
+        }
+        row.addView(
+            picture,
+            LinearLayout.LayoutParams(dp(WIDE), picture.high).apply {
+                marginEnd = dp(10)
+                bottomMargin = dp(8)
+            },
+        )
+        row.addView(bar)
         body.addView(
             row,
             FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-                bottomMargin = dp(10)
+                bottomMargin = dp(4)
             },
         )
-        picture.setOnClickListener { edit() }
+        body.setOnClickListener { outside() }
+        picture.setOnClickListener { if (mode == Mode.IDLE) edit() else finish() }
         picture.contentDescription = "Screenshot. Tap to edit."
         drag()
+        fab.setOnLongClickListener {
+            held = true
+            down()
+            true
+        }
+        fab.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL)
+                held = false
+            false
+        }
     }
 
     fun show() {
-        actions(first = true)
-        window = GhostWindow(body, wide, high, dp(36)).also { it.show() }
-        if (motionAllowed()) {
-            picture.pivotX = 0f
-            picture.pivotY = dpf(112)
-            picture.scaleX = 1.5f
-            picture.scaleY = 1.5f
-            picture.alpha = 0f
-            picture.rotation = -7f
-            picture.animate().alpha(1f).setDuration(120).start()
-            picture.springTo(1f, 0f, 60)
-        }
+        actions()
+        bar.open(false, now = true)
+        rise.jump(0f)
+        window = GhostWindow(body, wide, dp(TALL + 24), dp(36), ::outside).also { it.show() }
+        rise.go(1f)
+        body.postDelayed({ bar.open(true) }, if (motionAllowed()) 110 else 0)
         wait()
     }
 
-    private fun View.springTo(size: Float, turn: Float, after: Long) =
-        android.animation.AnimatorSet().apply {
-            val v = this@springTo
-            playTogether(
-                android.animation.ObjectAnimator.ofFloat(v, View.SCALE_X, size),
-                android.animation.ObjectAnimator.ofFloat(v, View.SCALE_Y, size),
-                android.animation.ObjectAnimator.ofFloat(v, View.ROTATION, turn),
-            )
-            startDelay = after
-            duration = 420
-            interpolator = spring
-            start()
-        }
-
     private fun wait(s: Int = stay) {
-        body.removeCallbacks(leave)
-        body.postDelayed(leave, s * 1000L)
+        body.removeCallbacks(bye)
+        body.postDelayed(bye, s * 1000L)
     }
 
-    private fun fill(vararg v: View) {
-        pill.removeAllViews()
-        v.forEachIndexed { i, x ->
-            pill.addView(
-                x,
-                (x.layoutParams as? LinearLayout.LayoutParams
-                        ?: LinearLayout.LayoutParams(WRAP, WRAP))
-                    .apply { if (i > 0) marginStart = dp(6) },
-            )
-            if (motionAllowed()) {
-                x.scaleX = .3f
-                x.scaleY = .3f
-                x.alpha = 0f
-                x.animate().alpha(1f).setStartDelay(70L + 45L * i).setDuration(90).start()
-                x.springTo(1f, 0f, 70L + 45L * i)
-            }
-        }
-        if (motionAllowed() && pill.isLaidOut) {
-            android.transition.TransitionManager.beginDelayedTransition(
-                pill,
-                android.transition.ChangeBounds().setDuration(260).setInterpolator(ease),
-            )
-        }
-    }
+    private fun plain(icon: Int, label: String, click: () -> Unit) =
+        IconKey(app, icon, label, Color.TRANSPARENT, k.ink) { click() }
 
-    private fun actions(first: Boolean = false) {
-        val list = ArrayList<View>()
-        list += Morph(app, R.drawable.ic_crop, "Crop and draw", c.main, c.onMain, 64) { edit() }
-        if (said == null && shot.uri == null)
-            list +=
-                Morph(app, R.drawable.ic_swipe_vertical, "Scroll", c.second, c.onSecond) { scroll() }
-        list +=
-            Morph(app, R.drawable.ic_share, "Share", c.second, c.onSecond) {
+    private fun actions() {
+        mode = Mode.IDLE
+        bar.fill(
+            IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
+            plain(R.drawable.ic_share, "Share") {
                 Shots.share(app, shot.copy)
                 close(clean = false)
-            }
-        list += Morph(app, R.drawable.ic_delete, "Delete", c.second, c.onSecond) { remove() }
-        fill(*list.toTypedArray())
-        if (first && said != null) note(said)
+            },
+            plain(R.drawable.ic_delete, "Delete") { remove() },
+        )
     }
 
-    private fun words(s: String, size: Float = 15f) =
+    private fun words(s: String) =
         TextView(app).apply {
             text = s
-            textSize = size
+            textSize = 14f
             typeface = Fonts.of(600)
-            setTextColor(c.ink)
-            maxWidth = wide - dp(190)
+            setTextColor(k.ink)
+            maxWidth = wide - dp(WIDE + 10 + 64 + 16 + 64 + 28)
             maxLines = 3
-            setPadding(dp(8), 0, dp(4), 0)
+            setPadding(dp(10), 0, dp(10), 0)
         }
 
     private fun edit() {
-        Shots.edit(shot)
-        close(clean = false)
+        body.removeCallbacks(bye)
+        val at = IntArray(2)
+        picture.getLocationOnScreen(at)
+        val up = ScreenLook.size().y - dp(36) - dp(TALL + 24)
+        val x = (ScreenLook.size().x - wide) / 2 + at[0]
+        delete = null
+        // The bar stays until the editor has the picture in the same place.
+        Shots.edit(shot, android.graphics.Rect(x, up + at[1], x + picture.width, up + at[1] + picture.height))
+        ended = true
+        bar.open(false)
+        body.postDelayed({ leave() }, 2500)
+    }
+
+    fun leave() {
+        if (window == null) return
+        window?.close()
+        window = null
+        delete?.run()
+        delete = null
+        Shots.gone(this, false)
     }
 
     /** Nothing is gone until the bar is, so there's time to think again. */
@@ -468,12 +540,12 @@ class ShotBar(val shot: ShotFile, art: Bitmap, private val stay: Int, private va
             }
         }
         delete = job
-        picture.animate().alpha(.35f).setDuration(200).start()
-        fill(
+        picture.animate().alpha(.35f).setDuration(150).start()
+        bar.fill(
             words("Deleted"),
-            Morph(app, R.drawable.ic_undo, "Undo", c.main, c.onMain, 64) {
+            IconKey(app, R.drawable.ic_undo, "Undo", k.main, k.onMain, 64) {
                 delete = null
-                picture.animate().alpha(1f).setDuration(200).start()
+                picture.animate().alpha(1f).setDuration(150).start()
                 actions()
                 wait()
             },
@@ -482,211 +554,261 @@ class ShotBar(val shot: ShotFile, art: Bitmap, private val stay: Int, private va
     }
 
     private fun note(s: String) {
-        fill(words(s, 14f), Morph(app, R.drawable.ic_check, "OK", c.main, c.onMain) { actions(); wait() })
+        bar.fill(
+            words(s),
+            IconKey(app, R.drawable.ic_check, "OK", k.main, k.onMain) {
+                actions()
+                wait()
+            },
+        )
         wait(8)
     }
 
-    fun back(s: String) {
-        picture.busy = false
-        note(s)
-    }
+    // Going down the page.
 
-    interface Run {
-        fun count(tenths: Int)
-    }
-
-    private fun scroll() {
-        body.removeCallbacks(leave)
-        val number = words("1 screen")
-        number.fontFeatureSettings = "tnum"
-        picture.busy = true
-        fill(
-            number,
-            Morph(app, R.drawable.ic_check, "Stop here", c.main, c.onMain, 64) {
-                number.text = "Joining"
-                Work.slow { Shell.stopScroll() }
-            },
-        )
-        val run =
-            object : Run {
-                override fun count(tenths: Int) {
-                    if (number.text != "Joining")
-                        number.text = "${tenths / 10}.${tenths % 10} screens"
+    private fun down() {
+        when (mode) {
+            Mode.IDLE ->
+                if (shot.uri != null) {
+                    // It's a long one already. Then this button shares it.
+                    Shots.share(app, shot.copy)
+                    close(clean = false)
+                    return
+                } else {
+                    if (delete != null) return
+                    body.removeCallbacks(bye)
+                    mode = Mode.WORK
+                    bar.open(false)
+                    middle.go((bar.width - dpf(80)) / 2)
+                    picture.ready(true)
+                    Shots.scroll(this)
                 }
+            Mode.SCROLL -> {
+                mode = Mode.WORK
+                again = false
+                Work.slow { Shell.moreScroll() }
             }
-        Shots.scroll(this, run)
+            // One press ahead counts, more don't.
+            Mode.WORK -> again = true
+            Mode.END -> return finish()
+        }
+        fab.dip()
+    }
+
+    /** The shell went down one step, or it can't. */
+    fun stepped(state: Int, news: Bitmap?, rest: Bitmap?) {
+        if (ended || mode == Mode.IDLE) return
+        picture.grow(news, rest)
+        if (state == ShotShell.END) {
+            mode = Mode.END
+            fab.swap(R.drawable.ic_check, "Done")
+            return
+        }
+        mode = Mode.SCROLL
+        if (held || again) down()
+    }
+
+    private fun finish() {
+        if (mode != Mode.SCROLL && mode != Mode.END) return
+        mode = Mode.WORK
+        again = false
+        picture.ready(false)
+        Work.slow { Shell.stopScroll() }
+    }
+
+    private fun home() {
+        held = false
+        again = false
+        picture.ready(false)
+        middle.go(0f)
+        bar.open(true)
+    }
+
+    fun back(s: String) {
+        if (ended) return
+        fab.swap(R.drawable.ic_keyboard_double_arrow_down, "Scroll down")
+        home()
+        note(s)
+        mode = Mode.IDLE
+    }
+
+    /** The long picture is saved, and the bar goes on with that one. */
+    fun became(s: ShotFile, said: String?) {
+        shot = s
+        if (ended) return
+        fab.swap(R.drawable.ic_share, "Share")
+        actions()
+        bar.fill(
+            IconKey(app, R.drawable.ic_crop, "Crop and draw", k.main, k.onMain, 64) { edit() },
+            plain(R.drawable.ic_delete, "Delete") { remove() },
+        )
+        home()
+        picture.top()
+        if (said != null) note(said) else wait(9)
+    }
+
+    // Leaving.
+
+    private fun outside() {
+        if (android.os.SystemClock.uptimeMillis() < free) return
+        when (mode) {
+            Mode.IDLE -> close()
+            Mode.WORK -> {}
+            else -> finish()
+        }
     }
 
     private fun drag() {
         var y = 0f
         var x = 0f
+        var vx = 0f
         var on = false
+        var time = 0L
         picture.setOnTouchListener { v, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     x = e.rawX
                     y = e.rawY
+                    vx = 0f
                     on = false
+                    v.isPressed = true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - x
                     val dy = maxOf(0f, e.rawY - y)
-                    if (!on && maxOf(kotlin.math.abs(dx), dy) > dp(10) && !picture.busy) on = true
+                    if (!on && maxOf(kotlin.math.abs(dx), dy) > dp(10) && mode == Mode.IDLE) on = true
                     if (on) {
-                        row.translationX = dx
+                        val dt = maxOf(1L, e.eventTime - time)
+                        vx = vx * .4f + (dx - row.translationX) * 1000 / dt * .6f
+                        middle.jump(dx)
                         row.translationY = dy
-                        row.alpha = 1 - maxOf(kotlin.math.abs(dx), dy) / dpf(220)
                     }
                 }
-                MotionEvent.ACTION_UP ->
-                    if (!on) v.performClick()
-                    else if (row.alpha < .75f) close(quick = true)
-                    else
-                        row.animate()
-                            .translationX(0f)
-                            .translationY(0f)
-                            .alpha(1f)
-                            .setInterpolator(spring)
-                            .setDuration(320)
-                            .start()
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    v.isPressed = false
+                    val dx = row.translationX
+                    if (!on) {
+                        if (e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                    } else if (row.translationY > dp(40)) close()
+                    else if (kotlin.math.abs(dx + vx * .15f) > dp(90)) {
+                        ended = true
+                        middle.go((if (dx + vx > 0) 1 else -1) * wide * 1.1f, vx) {}
+                        body.postDelayed({ end(true) }, 260)
+                    } else {
+                        middle.go(0f, vx)
+                        rise.jump(1 - row.translationY / dpf(170))
+                        rise.go(1f)
+                    }
+                }
             }
+            time = e.eventTime
             true
         }
     }
 
     /** [clean] is false when another screen still needs the copy. */
-    fun close(clean: Boolean = true, quick: Boolean = false) {
+    fun close(clean: Boolean = true) {
         if (ended) return
         ended = true
-        body.removeCallbacks(leave)
-        delete?.run()
-        val end = {
-            window?.close()
-            window = null
-            Shots.gone(this, clean)
-        }
-        if (!motionAllowed() || quick || !clean) return end()
-        row.animate()
-            .translationY(dpf(60))
-            .alpha(0f)
-            .setInterpolator(ease)
-            .setDuration(200)
-            .withEndAction(end)
-            .start()
+        if (mode != Mode.IDLE) Work.slow { Shell.stopScroll() }
+        body.removeCallbacks(bye)
+        if (!motionAllowed() || !clean) return end(clean)
+        bar.open(false)
+        val from = row.translationY
+        Spring(0f, Spring.Kind.SLOW_LOOK, .02f) { row.translationY = from + it * dpf(190) }
+            .go(1f) { end(clean) }
     }
 
-    /** The small screenshot. While the page scrolls, a ring of light goes around it. */
-    private class Picture(c: Context, private val art: Bitmap, private val k: Colors) : View(c) {
-        private val p =
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            }
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val m = Matrix()
-        private val box = RectF()
+    private fun end(clean: Boolean) {
+        delete?.run()
+        delete = null
+        window?.close()
+        window = null
+        Shots.gone(this, clean)
+    }
+
+    companion object {
+        const val WIDE = 56
+        const val TALL = 124
+    }
+
+    /**
+     * The small screenshot, with the corners of the phone's own screen. While the page goes down, it
+     * grows with it.
+     */
+    private class Picture(c: Context, private val art: Bitmap, private val k: BarColors) : View(c) {
+        val high = minOf(dp(TALL), dp(4) + dp(WIDE - 4) * art.height / art.width)
+        private val round = ScreenLook.corner() * dp(WIDE) / minOf(ScreenLook.size().x, ScreenLook.size().y)
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val shape = Path()
-        var busy = false
-            set(v) {
-                field = v
-                invalidate()
-            }
+        private val parts = ArrayList<Bitmap>()
+        private var rest: Bitmap? = null
+        private val glide = Spring(0f, Spring.Kind.MOVE, .5f) { invalidate() }
+        private val badge = Spring(0f, Spring.Kind.FAST) { invalidate() }
+        private val press = Spring(1f, Spring.Kind.FAST) { scaleX = it; scaleY = it }
+        private val check = c.getDrawable(R.drawable.ic_check)!!.mutate().apply { setTint(k.onMain) }
 
         init {
-            elevation = dpf(6)
+            elevation = dpf(3)
             outlineProvider =
                 object : android.view.ViewOutlineProvider() {
                     override fun getOutline(v: View, o: android.graphics.Outline) =
-                        o.setRoundRect(0, 0, v.width, v.height, dpf(20))
+                        o.setRoundRect(0, 0, v.width, v.height, round + dpf(2))
                 }
+        }
+
+        override fun setPressed(on: Boolean) {
+            if (on != isPressed) press.go(if (on) .94f else 1f)
+            super.setPressed(on)
+        }
+
+        /** The check mark says that a tap is enough to be done. */
+        fun ready(on: Boolean) = badge.go(if (on) 1f else 0f)
+
+        fun grow(news: Bitmap?, rest: Bitmap?) {
+            news?.let { parts += it }
+            if (rest != null) this.rest = rest
+            glide.go(maxOf(0f, tall() - (height - dpf(4))))
+        }
+
+        fun top() = glide.go(0f)
+
+        private fun tall(): Float {
+            val w = width - dpf(4)
+            return (parts + listOfNotNull(rest)).sumOf { (it.height * w / it.width).toDouble() }.toFloat()
         }
 
         override fun onDraw(g: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
-            edge.color = k.cardHigh
-            g.drawRoundRect(0f, 0f, w, h, dpf(20), dpf(20), edge)
-            val e = dpf(4)
-            box.set(e, e, w - e, h - e)
-            val s = maxOf(box.width() / art.width, box.height() / art.height)
-            m.setScale(s, s)
-            m.postTranslate(e, e)
-            p.shader.setLocalMatrix(m)
-            g.drawRoundRect(box, dpf(16), dpf(16), p)
-            if (!busy) return
-            // Material's cookie turns while it works.
-            edge.color = fade(Color.BLACK, .35f)
-            g.drawRoundRect(box, dpf(16), dpf(16), edge)
+            val e = dpf(2)
+            p.color = k.box
+            g.drawRoundRect(0f, 0f, w, h, round + e, round + e, p)
             shape.rewind()
-            shape.cookie(w / 2, h / 2, dpf(19), android.os.SystemClock.uptimeMillis() % 6000 / 667f)
-            edge.color = k.main
-            g.drawPath(shape, edge)
-            if (motionAllowed()) postInvalidateOnAnimation()
-        }
-    }
-}
-
-/** A round button whose corners tighten under the finger, like Material 3 Expressive does it. */
-@SuppressLint("ViewConstructor")
-class Morph(
-    c: Context,
-    icon: Int,
-    label: String,
-    box: Int,
-    ink: Int,
-    wide: Int = 52,
-    click: (View) -> Unit,
-) : ImageView(c) {
-    private val back = round(box, 26)
-    private var soft = dpf(26)
-    private var run: android.animation.ValueAnimator? = null
-    var tight = false
-        set(v) {
-            field = v
-            to(if (v) dpf(15) else dpf(26))
-        }
-
-    init {
-        setImageResource(icon)
-        imageTintList = android.content.res.ColorStateList.valueOf(ink)
-        scaleType = ScaleType.CENTER
-        background = pressable(back, ink, 26)
-        contentDescription = label
-        tooltipText = label
-        role("android.widget.Button")
-        layoutParams = LinearLayout.LayoutParams(dp(wide), dp(52))
-        setOnClickListener {
-            it.tick()
-            click(it)
-        }
-    }
-
-    fun paint(box: Int, ink: Int) {
-        back.setColor(box)
-        imageTintList = android.content.res.ColorStateList.valueOf(ink)
-    }
-
-    override fun setPressed(on: Boolean) {
-        val was = isPressed
-        super.setPressed(on)
-        if (on != was) to(if (on) dpf(10) else if (tight) dpf(15) else dpf(26))
-    }
-
-    private fun to(r: Float) {
-        run?.cancel()
-        if (!motionAllowed()) {
-            soft = r
-            back.cornerRadius = r
-            return
-        }
-        run =
-            android.animation.ValueAnimator.ofFloat(soft, r).apply {
-                duration = 220
-                interpolator = spring
-                addUpdateListener {
-                    soft = (it.animatedValue as Float).coerceAtLeast(0f)
-                    back.cornerRadius = soft
+            shape.addRoundRect(e, e, w - e, h - e, round, round, Path.Direction.CW)
+            g.save()
+            g.clipPath(shape)
+            p.alpha = 255
+            if (parts.isEmpty() && rest == null) {
+                val s = (w - 2 * e) / art.width
+                g.drawBitmap(art, null, RectF(e, e, w - e, e + art.height * s), p)
+            } else {
+                var y = e - glide.at
+                for (b in parts + listOfNotNull(rest)) {
+                    val t = b.height * (w - 2 * e) / b.width
+                    if (y < h && y + t > 0) g.drawBitmap(b, null, RectF(e, y, w - e, y + t), p)
+                    y += t
                 }
-                start()
             }
+            g.restore()
+            if (badge.at < .02f) return
+            val r = dpf(16) * badge.at
+            p.color = k.main
+            g.drawCircle(w / 2, h / 2, r, p)
+            val i = (dpf(11) * badge.at).toInt()
+            check.setBounds((w / 2).toInt() - i, (h / 2).toInt() - i, (w / 2).toInt() + i, (h / 2).toInt() + i)
+            check.draw(g)
+        }
     }
 }
