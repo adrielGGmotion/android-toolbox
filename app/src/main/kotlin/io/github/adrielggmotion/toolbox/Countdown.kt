@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * For changes that could leave the screen hard to use. The change goes back by itself unless the
@@ -27,12 +28,13 @@ object Countdown {
 
     const val THEN = "then"
 
-    private var flag = ""
+    private val seq = AtomicLong()
 
-    /** Runs on the io thread, before the change. */
-    fun arm(tool: String) {
-        if (tool == "shrink") return // It can't outlive the app anyway.
-        flag = "/data/local/tmp/.toolbox_keep_${System.currentTimeMillis()}"
+    /** Runs on the io thread, before the change. Returns the keep-flag path, or empty if none. */
+    fun arm(tool: String): String {
+        if (tool == "shrink") return "" // It can't outlive the app anyway.
+        val flag =
+            "/data/local/tmp/.toolbox_keep_${System.currentTimeMillis()}_${seq.incrementAndGet()}"
         home.edit().putString("unsure", tool).commit()
         val undo =
             (Ledger.all().firstOrNull { it.tool == "size" }?.undo?.toTypedArray()
@@ -40,9 +42,10 @@ object Countdown {
                 .joinToString("; ")
         val job = "sleep ${SECONDS + 6}; [ -e $flag ] || { $undo; }; rm -f $flag"
         Shell.run("setsid sh -c ${q(job)} >/dev/null 2>&1 </dev/null &")
+        return flag
     }
 
-    fun keep() {
+    fun keep(flag: String) {
         if (flag.isNotEmpty()) Shell.run("touch $flag")
         home.edit().remove("unsure").apply()
     }
@@ -65,7 +68,8 @@ class CountdownActivity : Screen() {
     private lateinit var box: LinearLayout
     private var left = Countdown.SECONDS
     private var kept = false
-    private var done = false
+    @Volatile private var flag = ""
+    @Volatile private var done = false
 
     private val tick =
         object : Runnable {
@@ -116,18 +120,26 @@ class CountdownActivity : Screen() {
         root.addView(box, FrameLayout.LayoutParams(FILL, FILL))
         box.visibility = View.INVISIBLE
         Work.io {
-            Countdown.arm(plug.id)
+            val myFlag = Countdown.arm(plug.id)
+            flag = myFlag
+            if (done) {
+                Countdown.keep(myFlag)
+                return@io
+            }
             val r = plug.turn(true)
-            Work.ui {
-                if (r.ok) {
-                    box.visibility = View.VISIBLE
-                    tick.run()
-                } else {
-                    done = true
-                    Countdown.settled()
+            if (!r.ok) {
+                done = true
+                if (plug.turn(false).ok) Countdown.keep(myFlag) else Countdown.settled()
+                Work.ui {
                     Bus.report(r)
                     box.postDelayed({ finish() }, 2600)
                 }
+                return@io
+            }
+            Work.ui {
+                if (done) return@ui
+                box.visibility = View.VISIBLE
+                tick.run()
             }
         }
     }
@@ -141,14 +153,14 @@ class CountdownActivity : Screen() {
         if (done) return
         done = true
         kept = keep
+        val myFlag = flag
         Work.io {
             if (keep) {
-                Countdown.keep()
+                Countdown.keep(myFlag)
                 Outlet.forget(plug.id)
                 Bus.changed()
             } else {
-                plug.turn(false)
-                Countdown.settled()
+                if (plug.turn(false).ok) Countdown.keep(myFlag) else Countdown.settled()
             }
         }
         intent
