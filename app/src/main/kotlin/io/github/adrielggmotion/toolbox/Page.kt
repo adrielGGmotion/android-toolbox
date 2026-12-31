@@ -233,7 +233,9 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
         val filter = tool.id in ScreenLook.ids
         val how =
             a.text("", 14, 500, c.soft).apply {
-                setOnClickListener { ToolActivity.open(a, "filters") }
+                setOnClickListener {
+                    if (ScreenLook.canHide(tool.id)) Look.ask(a) else ToolActivity.open(a, "filters")
+                }
                 setPadding(dp(4), dp(6), dp(4), dp(6))
             }
         if (filter) box.wide(how, 4)

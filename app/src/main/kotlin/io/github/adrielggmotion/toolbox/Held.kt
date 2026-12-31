@@ -390,21 +390,57 @@ object ScreenLook {
             home.edit().putBoolean("filter_clean", v).apply()
         }
 
+    /**
+     * How the hidden copy was seen by the person: [DISPLAY] or [FROM_AREA] say which copy they saw,
+     * "no" means neither. Null when nobody looked yet.
+     *
+     * A screenshot can't tell. Some phones leave out what is hidden from screenshots on the glass
+     * too, and then every check looks fine while the eyes see no filter at all.
+     */
+    var eyes: String?
+        get() =
+            home.getString("filter_eyes", null)?.takeIf { it.endsWith("@$phone") }
+                ?.substringBefore('@')
+        set(v) {
+            home.edit().putString("filter_eyes", v?.let { "$it@$phone" }).apply()
+        }
+
+    private val phone
+        get() = android.os.Build.FINGERPRINT.hashCode()
+
+    /** The copy that is being looked at right now, see [Look]. */
+    @Volatile var trial: String? = null
+
+    /** Only hide what somebody has seen with their own eyes. */
+    val hides
+        get() =
+            clean &&
+                (trial != null ||
+                    eyes == FROM_AREA ||
+                    eyes == DISPLAY && verdict("display") != ScreenEngine.BAD)
+
+    const val DISPLAY = "display"
+    const val FROM_AREA = "area"
+
+    /** The page can offer to keep [id] out of screenshots. */
+    fun canHide(id: String) =
+        id in colors && Shell.ready && !hides && eyes != "no" && how[id].let {
+            it == How.AREA || it == How.COPY
+        }
+
     /** What a screenshot shows while [id] is on, or null when there's nothing to say. */
     fun shots(id: String): String? =
-        if (!clean || id !in colors) null
+        if (canHide(id)) "It shows in screenshots. Tap to keep it out."
+        else if (!clean || id !in colors) null
         else
             when (how[id]) {
                 How.COPY ->
-                    if (verdict("hidden") == "no")
+                    if (!hides || verdict("hidden") == "no")
                         "It still shows in screenshots. The Clean screenshot tile leaves it out."
                     else "It stays out of screenshots"
                 How.ROOT -> "It stays out of screenshots"
                 How.AREA ->
-                    if (pick != "auto")
-                        "It shows in screenshots this way. Best one in Filter check can keep it out."
-                    else
-                        "This phone can't keep it out of screenshots by itself. The Clean screenshot tile can."
+                    "This phone can't keep it out of screenshots by itself. The Clean screenshot tile can."
                 How.WINDOW -> "It shows in screenshots. With Shizuku it can stay out."
                 else -> null
             }
@@ -419,14 +455,17 @@ object ScreenLook {
         home.edit().putString("filter_$way", "$v@$here").apply()
     }
 
-    /** The ways worth trying on this phone, best first. */
+    /**
+     * The ways to try on this phone, best first. One that failed before goes last, but it still
+     * gets its turn: the reason may be gone.
+     */
     private fun order(): List<String> =
         when (val p = pick) {
             "auto" ->
                 (if (Shell.uid == 0) listOf(ScreenEngine.ROOT) else emptyList()) +
-                    (if (clean) listOf(ScreenEngine.COPY, ScreenEngine.AREA)
+                    (if (hides) listOf(ScreenEngine.COPY, ScreenEngine.AREA)
                         else listOf(ScreenEngine.AREA, ScreenEngine.COPY))
-                        .filter { verdict(it) != ScreenEngine.BAD }
+                        .sortedBy { verdict(it) == ScreenEngine.BAD }
             "setting",
             "window" -> emptyList()
             else -> listOf(p)
@@ -622,8 +661,12 @@ object ScreenLook {
                 ScreenEngine.SURE,
                 order.filter { verdict(it) == ScreenEngine.GOOD || pick == it }.toTypedArray(),
             )
-            putBoolean(ScreenEngine.CLEAN_FILTERS, clean)
-            putBoolean(ScreenEngine.SKIP_DISPLAY, verdict("display") == ScreenEngine.BAD)
+            putBoolean(ScreenEngine.CLEAN_FILTERS, hides)
+            putBoolean(
+                ScreenEngine.SKIP_DISPLAY,
+                if (trial != null) trial == FROM_AREA
+                else eyes == FROM_AREA || verdict("display") == ScreenEngine.BAD,
+            )
             if (order.isNotEmpty() && on.any { it in colors })
                 putFloatArray(ScreenEngine.COLOR, matrix(on))
             if ("shrink" in on) putFloatArray(ScreenEngine.GEOMETRY, geometry())

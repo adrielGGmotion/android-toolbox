@@ -10,6 +10,7 @@ import android.graphics.PixelFormat
 import android.graphics.Shader
 import android.hardware.HardwareBuffer
 import android.os.Bundle
+import android.view.Display
 import android.view.SurfaceControl
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -78,24 +79,28 @@ class ScreenEngine {
         } else {
             // Nothing to compare when a filter is already on, so the way that is on just goes on.
             val clean = s.getBoolean(CLEAN_FILTERS)
-            // Only the copy stays out of screenshots, so it gets its try when that is wanted.
+            // Only the copy stays out of screenshots, so it gets its try when that is wanted. When
+            // it isn't anymore, the area gets its turn again.
+            fun before(a: String, b: String) = order.indexOf(a) in 0 until order.indexOf(b)
             val now = used?.takeIf { u ->
                 u.id in order &&
-                    !(clean &&
-                        u.id == AREA &&
-                        order.indexOf(COPY).let { it >= 0 && it < order.indexOf(AREA) })
+                    !(clean && u.id == AREA && before(COPY, AREA)) &&
+                    !(!clean && u.id == COPY && before(AREA, COPY)) &&
+                    !(u === copy && skipDisplay && !copy.fromArea)
             }
             if (now != null && attempt(log, now.id) { now.color(color, clean) } == null) {
                 answer.putString(WAY, now.id)
             } else {
                 used?.stop()
                 used = null
+                val unseen = ArrayList<Way>()
                 val tries = ArrayDeque(order.toList())
                 while (tries.isNotEmpty()) {
                     val id = tries.removeFirst()
                     val w = way(id) ?: continue
                     val check = id !in sure && w.visibleInShots
-                    val before = if (check) Shot.take() else null
+                    // With the screen off every picture is the same, and that proves nothing.
+                    val before = if (check && lit()) Shot.take() else null
                     val failed = attempt(log, id) { w.color(color, !check && clean) }
                     if (failed != null) {
                         w.stop()
@@ -119,6 +124,7 @@ class ScreenEngine {
                         if (verdict.first == BAD) {
                             w.stop()
                             answer.putString(SAID, "The colors didn't change")
+                            unseen += w
                             continue
                         }
                         if (clean && id == COPY) {
@@ -143,6 +149,20 @@ class ScreenEngine {
                     answer.putString(WAY, id)
                     answer.remove(SAID)
                     break
+                }
+                // A picture can miss what eyes see. So when Android said yes and only the picture
+                // says no, the filter stays on.
+                val kept = unseen.firstOrNull { it === area } ?: unseen.firstOrNull()
+                if (used == null && kept != null) {
+                    if (attempt(log, kept.id) { kept.color(color, clean) } == null) {
+                        used = kept
+                        answer.putString(WAY, kept.id)
+                        answer.remove(SAID)
+                        log += "${kept.id}: kept on, the picture may be wrong"
+                    }
+                    // Nothing was learned about this phone, so nothing is remembered.
+                    for (w in unseen) answer.putString("verdict_${w.id}", UNSURE)
+                    answer.remove("verdict_display")
                 }
             }
         }
@@ -242,11 +262,21 @@ class ScreenEngine {
         }
     }
 
-    private fun screen(): Glass {
+    private fun displayInfo(): Any {
         val g = Class.forName("android.hardware.display.DisplayManagerGlobal")
-        val i =
-            g.getMethod("getDisplayInfo", Int::class.java)
-                .invoke(g.getMethod("getInstance").invoke(null), 0)!!
+        return g.getMethod("getDisplayInfo", Int::class.java)
+            .invoke(g.getMethod("getInstance").invoke(null), 0)!!
+    }
+
+    private fun lit() =
+        try {
+            displayInfo().let { it.javaClass.getField("state").getInt(it) } == Display.STATE_ON
+        } catch (_: Exception) {
+            true
+        }
+
+    private fun screen(): Glass {
+        val i = displayInfo()
         fun n(f: String) = i.javaClass.getField(f).getInt(i)
         return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
     }
@@ -355,6 +385,7 @@ class ScreenEngine {
                 attempt(log, id) { w.color(red, true) }
                 Thread.sleep(250)
                 val hidden = Shot.take()
+                out.append("copy_glass=").append(glass()).append('\n')
                 out.append("copy_hidden=")
                     .append(
                         if (before == null || hidden == null) "no picture"
@@ -418,6 +449,27 @@ class ScreenEngine {
             .append('\n')
         stop()
         return out.toString()
+    }
+
+    /**
+     * What Android sends to the glass, for the report: how many layers, and how many of them it
+     * paints itself, which it does for changed colors. No names, because they'd tell which apps are
+     * open.
+     */
+    private fun glass(): String {
+        val p = ProcessBuilder("dumpsys", "SurfaceFlinger").redirectErrorStream(true).start()
+        p.outputStream.close()
+        val mine =
+            p.inputStream.bufferedReader().useLines { l ->
+                l.dropWhile { "toInternalDisplay=true" !in it }
+                    .drop(1)
+                    .takeWhile { "layerFilter=" !in it }
+                    .filter { "- Output Layer" in it || "forceClientComposition=" in it }
+                    .map { if ("- Output" in it) "layer" else if ("=true" in it) "own" else "" }
+                    .toList()
+            }
+        p.destroy()
+        return "${mine.count { it == "own" }} of ${mine.count { it == "layer" }} layers changed"
     }
 
     /** Did the screen turn into what the filter should give? */
