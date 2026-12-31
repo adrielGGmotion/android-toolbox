@@ -415,6 +415,7 @@ class ShotActivity : Screen() {
 
     private fun out(): String {
         val base = shot.name.substringBeforeLast('.').removeSuffix("_edit")
+        if (plain) return "${base}_edit.${shot.name.substringAfterLast('.')}"
         // A very long one is written row by row, and only PNG can do that.
         val big = view.now.crop.let { it.width().toLong() * it.height() > Export.BIG }
         val jpg = !big && Shots.kind(shot.name) == "image/jpeg"
@@ -433,18 +434,19 @@ class ShotActivity : Screen() {
     }
 
     private fun save(then: () -> Unit = {}) {
-        if (plain) {
-            say("It's saved already. Nothing changed.")
-            return then()
-        }
         val e = view.now
         val name = out()
+        val same = plain
         keep.busy = true
         val since = android.os.SystemClock.uptimeMillis()
         Work.slow {
             val uri =
                 Shots.keep(name, shot.path) { p ->
-                    FileOutputStream(p.fileDescriptor).use { Export.write(shot.copy, e, it, name, view.cover) }
+                    FileOutputStream(p.fileDescriptor).use { to ->
+                        // Nothing changed, so it's the same file again, without losing any quality.
+                        if (same) shot.copy.inputStream().use { it.copyTo(to) }
+                        else Export.write(shot.copy, e, to, name, view.cover)
+                    }
                 }
             // A shape that only blinks looks like a mistake.
             Thread.sleep((since + 600 - android.os.SystemClock.uptimeMillis()).coerceIn(0, 600))
