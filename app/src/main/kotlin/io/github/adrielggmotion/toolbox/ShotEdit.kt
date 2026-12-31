@@ -30,15 +30,26 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** The ways to draw. */
-enum class Pen(val label: String, val icon: Int, val sizes: FloatArray) {
-    INK("Pen", R.drawable.ic_ink_pen, floatArrayOf(.006f, .011f, .02f)),
-    MARKER("Marker", R.drawable.ic_ink_highlighter, floatArrayOf(.022f, .038f, .06f)),
-    GLOW("Glow", R.drawable.ic_stylus_laser_pointer, floatArrayOf(.006f, .011f, .02f)),
-    PIXELS("Pixelate", R.drawable.ic_background_grid_small, floatArrayOf(.045f, .08f, .14f)),
-    BLUR("Blur", R.drawable.ic_blur_circular, floatArrayOf(.045f, .08f, .14f)),
+/** The ways to draw, from thin to thick. */
+enum class Pen(val label: String, val icon: Int, private val thin: Float, private val thick: Float) {
+    INK("Pen", R.drawable.ic_ink_pen, .004f, .03f),
+    MARKER("Marker", R.drawable.ic_ink_highlighter, .016f, .09f),
+    GLOW("Glow", R.drawable.ic_stylus_laser_pointer, .004f, .03f),
+    PIXELS("Pixelate", R.drawable.ic_background_grid_small, .03f, .2f),
+    BLUR("Blur", R.drawable.ic_blur_circular, .03f, .2f);
+
+    /** Each step on the way is the same part thicker, so thin ones can be set well too. */
+    fun size(t: Float) = thin * (thick / thin).pow(t)
+}
+
+/** What the toolbar offers. The pens of one kind are in one group. */
+enum class Task(val label: String, val icon: Int, val pens: List<Pen>) {
+    CROP("Crop", R.drawable.ic_crop, listOf()),
+    DRAW("Draw", R.drawable.ic_ink_pen, listOf(Pen.INK, Pen.MARKER, Pen.GLOW)),
+    HIDE("Hide", R.drawable.ic_blur_circular, listOf(Pen.PIXELS, Pen.BLUR)),
 }
 
 /** One line drawn with a finger, in pixels of the picture. [width] too. */
@@ -154,13 +165,18 @@ class ShotActivity : Screen() {
     private lateinit var foot: LinearLayout
     private lateinit var undo: IconKey
     private lateinit var redo: IconKey
-    private var pen: Pen? = null // None is cropping.
-    private val keys = HashMap<Pen?, IconKey>()
+    private lateinit var dock: Dock
+    private lateinit var keep: Fab
+    private var task = Task.CROP
+    private val keys = HashMap<Task, IconKey>()
+
+    /** The pen that was used last, and how thick, for each task. */
+    private val pens = HashMap(Task.entries.associateWith { it.pens.firstOrNull() })
+    private val thick = HashMap(Task.entries.associateWith { 45 })
     private var ideas: List<Rect> = emptyList()
     private var saved: Edit? = null
     private var shared = false
     private var ink = INKS[0]
-    private var size = 1
 
     override val scrims
         get() = false
@@ -178,58 +194,55 @@ class ShotActivity : Screen() {
         view.changed = ::refresh
         root.addView(view, FrameLayout.LayoutParams(FILL, FILL))
         val k = BarColors(c)
-        fun key(icon: Int, label: String, click: () -> Unit) =
-            IconKey(this, icon, label, k.box, k.ink) { click() }
+        // Alone a key is round. Two that belong together are one shape, cut in the middle.
+        fun key(icon: Int, label: String, wide: Int = 46, click: () -> Unit) =
+            IconKey(this, icon, label, c.surface, c.ink, wide) { click() }
+        fun pair(a: IconKey, b: IconKey) =
+            KeyGroup(this, 2).also {
+                it.addView(a.join(false, true))
+                it.addView(b.join(true, false))
+            }
         undo = key(R.drawable.ic_undo, "Undo") { view.undo() }
         redo = key(R.drawable.ic_redo, "Redo") { view.redo() }
-        fun group(vararg v: View) = KeyGroup(this, 0).also { g -> v.forEach { g.addView(it) } }
         top = row {
-            addView(key(R.drawable.ic_close, "Close") { leave() })
+            addView(key(R.drawable.ic_close, "Close", 48) { leave() })
             addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(group(undo, redo), LinearLayout.LayoutParams(WRAP, WRAP))
-            addView(View(this@ShotActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            addView(pair(undo, redo), LinearLayout.LayoutParams(WRAP, WRAP))
             addView(
-                group(
+                pair(
                     key(R.drawable.ic_delete, "Delete") { remove() },
-                    key(R.drawable.ic_save, "Save") { save() },
-                    IconKey(this@ShotActivity, R.drawable.ic_share, "Share", c.main, c.onMain, 64) { share() },
+                    key(R.drawable.ic_share, "Share") { share() },
                 ),
-                LinearLayout.LayoutParams(WRAP, WRAP),
+                LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(8) },
             )
         }
         root.addView(top, FrameLayout.LayoutParams(FILL, WRAP, Gravity.TOP))
         tray = FrameLayout(this)
-        val bar = FloatBar(this, k)
-        val all = listOf<Pen?>(null) + Pen.entries
-        bar.fill(
-            *all.map { p ->
-                    IconKey(
-                            this,
-                            p?.icon ?: R.drawable.ic_crop,
-                            p?.label ?: "Crop",
-                            Color.TRANSPARENT,
-                            k.ink,
-                        ) {
-                            pick(p)
-                        }
+        tray.clipChildren = false
+        val pill = Pill(this, k)
+        pill.fill(
+            *Task.entries
+                .map { t ->
+                    IconKey(this, t.icon, t.label, Color.TRANSPARENT, k.ink, 48, KeySize.BAR, t.label) { pick(t) }
                         .also {
                             it.role("android.widget.RadioButton", true)
-                            keys[p] = it
+                            keys[t] = it
                         }
                 }
                 .toTypedArray()
         )
+        keep = Fab(this, R.drawable.ic_save, "Save", k.button, k.onButton) { save() }
+        dock = Dock(this, pill, keep)
         foot = column {
             gravity = Gravity.CENTER_HORIZONTAL
             clipToPadding = false
             clipChildren = false
-            addView(tray, LinearLayout.LayoutParams(FILL, dp(84)))
-            addView(bar)
+            addView(tray, LinearLayout.LayoutParams(FILL, dp(TRAY)))
+            addView(dock, LinearLayout.LayoutParams(FILL, dp(Fab.MOST)))
         }
         root.addView(foot, FrameLayout.LayoutParams(FILL, WRAP, Gravity.BOTTOM))
         val soft = motionAllowed() && state == null
         fun away(t: Float) {
-            foot.translationY = dpf(200) * t
             top.translationY = -dpf(140) * t
         }
         if (soft) away(1f)
@@ -239,10 +252,12 @@ class ShotActivity : Screen() {
             view.set(r.first, r.second, from.takeIf { state == null })
             Shots.opened()
             if (soft) Spring(1f, Spring.Kind.MOVE, show = ::away).go(0f)
-            pick(null)
+            pick(Task.CROP)
+            dock.ready()
+            dock.open()
             Work.load({ Ideas.find(r.first, r.second) }) {
                 ideas = it
-                if (!isDestroyed && pen == null) pick(null)
+                if (!isDestroyed && task == Task.CROP) pick(Task.CROP, true)
             }
         }
         refresh()
@@ -251,98 +266,138 @@ class ShotActivity : Screen() {
     override fun onInsets() {
         if (!::foot.isInitialized) return
         top.setPadding(dp(14), insetTop + dp(8), dp(14), 0)
-        foot.setPadding(0, 0, 0, insetBottom + dp(14))
-        view.room(insetTop + dp(64), insetBottom + dp(14 + 64 + 84 + 4))
+        foot.setPadding(0, 0, 0, insetBottom + dp(6))
+        view.room(insetTop + dp(64), insetBottom + dp(6 + Fab.MOST + TRAY + 8))
     }
 
-    private fun pick(p: Pen?) {
-        val was = pen
-        val fresh = was != p || tray.childCount == 0
-        pen = p
-        view.pen = p
+    private fun pick(t: Task, again: Boolean = false) {
+        if (t == task && tray.childCount > 0 && !again) return
+        task = t
+        view.pen = pens[t]
         val k = BarColors(c)
+        val first = tray.childCount == 0
         keys.forEach { (q, b) ->
-            if (q == p) b.pick(true, k.picked, k.onPicked) else b.pick(false, Color.TRANSPARENT, k.ink)
+            val on = q == t
+            b.pick(on, if (on) k.picked else Color.TRANSPARENT, if (on) k.onPicked else k.ink)
+            b.say(on, first)
         }
-        val inks = { q: Pen? -> q != null && q < Pen.PIXELS }
-        // From one pen to the next the colors stay where they are.
-        if (tray.childCount == 0 || p == null || was == null || inks(p) != inks(was)) {
-            val t = if (p == null) crops() else inks(inks(p))
-            tray.removeAllViews()
-            tray.addView(t, FrameLayout.LayoutParams(FILL, FILL))
-            if (fresh) ((t as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.pop()
-        }
+        tray.removeAllViews()
+        val fresh =
+            when (t) {
+                Task.CROP -> crops()
+                Task.DRAW -> column {
+                    addView(row { addView(kinds(t)); addView(slider(t), LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginStart = dp(12) }) }, LinearLayout.LayoutParams(FILL, dp(48)))
+                    addView(inks(), LinearLayout.LayoutParams(FILL, dp(48)).apply { topMargin = dp(6) })
+                    setPadding(dp(20), 0, dp(20), 0)
+                }
+                Task.HIDE -> column {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(kinds(t), LinearLayout.LayoutParams(WRAP, dp(48)))
+                    addView(slider(t), LinearLayout.LayoutParams(FILL, dp(48)).apply { topMargin = dp(6) })
+                    setPadding(dp(36), 0, dp(36), 0)
+                }
+            }
+        fresh.clipToPadding = false
+        fresh.clipChildren = false
+        tray.addView(fresh, FrameLayout.LayoutParams(FILL, WRAP, Gravity.CENTER_VERTICAL))
+        rise(fresh)
         brush()
     }
 
-    /** What is in the tray springs up, one after the other. */
-    private fun ViewGroup.pop() {
+    /** What belongs to the tool comes up out of the toolbar. */
+    private fun rise(v: View) {
         if (!motionAllowed()) return
-        for (i in 0 until childCount) {
-            val v = getChildAt(i)
-            v.scaleX = 0f
-            v.scaleY = 0f
-            val s =
-                Spring(0f, Spring.Kind.FAST) {
-                    v.scaleX = it
-                    v.scaleY = it
-                }
-            v.postDelayed({ s.go(1f) }, 22L * i)
-        }
+        v.translationY = dpf(36)
+        v.alpha = 0f
+        Spring(1f, Spring.Kind.FAST) { v.translationY = dpf(36) * it }.go(0f)
+        Spring(0f, Spring.Kind.LOOK) { v.alpha = it.coerceIn(0f, 1f) }.go(1f)
     }
 
-    private fun side(fill: LinearLayout.() -> Unit) =
+    /** Material's connected buttons. The one in use is round all the way. */
+    private fun kinds(t: Task) =
+        KeyGroup(this, 2).apply {
+            for ((i, p) in t.pens.withIndex()) {
+                val b =
+                    IconKey(
+                        this@ShotActivity,
+                        p.icon,
+                        p.label,
+                        c.surface,
+                        c.ink,
+                        52,
+                        KeySize.BAR,
+                        p.label.takeIf { t == Task.HIDE },
+                    ) {
+                        pens[t] = p
+                        view.pen = p
+                        for (n in 0 until childCount) mark(getChildAt(n) as IconKey, t.pens[n] == p)
+                        brush()
+                    }
+                b.role("android.widget.RadioButton", true)
+                b.join(i > 0, i < t.pens.size - 1)
+                b.say(true, true)
+                mark(b, pens[t] == p)
+                addView(b)
+            }
+        }
+
+    private fun mark(b: IconKey, on: Boolean) = b.pick(on, if (on) c.main else c.surface, if (on) c.onMain else c.ink)
+
+    private fun slider(t: Task) =
+        SliderView(this, c, "Thickness", 0, 100, 1, thick[t]!!, { "$it percent" }) { v, done ->
+            thick[t] = v
+            brush()
+            view.hint(!done)
+        }
+
+    /** The crop ideas are small pictures of what you'd get. */
+    private fun crops() =
         HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            clipToPadding = false
             isFillViewport = true
             addView(
                 row {
                     gravity = Gravity.CENTER
-                    setPadding(dp(12), 0, dp(12), 0)
-                    fill()
+                    setPadding(dp(16), 0, dp(16), 0)
+                    clipChildren = false
+                    val whole = view.whole
+                    for ((i, r) in (listOf(whole) + ideas).withIndex()) {
+                        val t =
+                            CropIdea(this@ShotActivity, c, view, r).apply {
+                                contentDescription = if (i == 0) "The whole picture" else "Crop idea $i"
+                                setOnClickListener {
+                                    it.tick()
+                                    view.crop(r)
+                                }
+                            }
+                        addView(t, LinearLayout.LayoutParams(dp(64), dp(88)).apply { marginStart = dp(if (i == 0) 0 else 8) })
+                    }
                 }
             )
         }
 
-    /** The crop ideas are small pictures of what you'd get. */
-    private fun crops() = side {
-        val whole = view.whole
-        for ((i, r) in (listOf(whole) + ideas).withIndex()) {
-            val t =
-                CropIdea(this@ShotActivity, c, view, r).apply {
-                    contentDescription = if (i == 0) "The whole picture" else "Crop idea $i"
-                    setOnClickListener {
-                        it.tick()
-                        view.crop(r)
-                    }
-                }
-            addView(t, LinearLayout.LayoutParams(dp(56), dp(68)).apply { marginEnd = dp(8) })
-        }
-    }
-
-    private fun inks(colors: Boolean) = side {
-        if (colors) for (k in INKS) addView(
+    private fun inks() = row {
+        for (k in INKS) addView(
             Dot(this@ShotActivity, c, k, { ink == k }) {
                 ink = k
                 brush()
-            }
-        )
-        if (colors) gap(6)
-        for (s in 0..2) addView(
-            Dot(this@ShotActivity, c, null, { size == s }, s) {
-                size = s
-                brush()
-            }
+            },
+            LinearLayout.LayoutParams(0, FILL, 1f),
         )
     }
 
     private fun brush() {
         view.ink = ink
-        view.thick = (pen ?: Pen.INK).sizes[size]
-        ((tray.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? ViewGroup)?.let { l ->
-            for (i in 0 until l.childCount) (l.getChildAt(i) as? Dot)?.show()
+        view.thick = (pens[task] ?: Pen.INK).size(thick[task]!! / 100f)
+        each<Dot> { it.show() }
+    }
+
+    private inline fun <reified T : View> each(what: (T) -> Unit) {
+        val todo = ArrayDeque<View>(listOf(tray))
+        while (todo.isNotEmpty()) {
+            val v = todo.removeFirst()
+            if (v is T) what(v) else if (v is ViewGroup) for (i in 0 until v.childCount) todo += v.getChildAt(i)
         }
     }
 
@@ -352,8 +407,7 @@ class ShotActivity : Screen() {
             b.isEnabled = on
             b.animate().alpha(if (on) 1f else .38f).setDuration(120).start()
         }
-        val l = (tray.getChildAt(0) as? ViewGroup)?.getChildAt(0) as? ViewGroup ?: return
-        for (i in 0 until l.childCount) (l.getChildAt(i) as? CropIdea)?.show()
+        each<CropIdea> { it.show() }
     }
 
     private val plain
@@ -385,12 +439,17 @@ class ShotActivity : Screen() {
         }
         val e = view.now
         val name = out()
+        keep.busy = true
+        val since = android.os.SystemClock.uptimeMillis()
         Work.slow {
             val uri =
                 Shots.keep(name, shot.path) { p ->
                     FileOutputStream(p.fileDescriptor).use { Export.write(shot.copy, e, it, name, view.cover) }
                 }
+            // A shape that only blinks looks like a mistake.
+            Thread.sleep((since + 600 - android.os.SystemClock.uptimeMillis()).coerceIn(0, 600))
             Work.ui {
+                keep.busy = false
                 if (uri == null) say("Android didn't take the picture.")
                 else {
                     saved = e
@@ -452,6 +511,8 @@ class ShotActivity : Screen() {
     }
 
     companion object {
+        /** How high the place above the toolbar is. */
+        const val TRAY = 104
         const val COPY = "copy"
         const val PATH = "path"
         const val URI = "uri"
@@ -463,6 +524,8 @@ class ShotActivity : Screen() {
                 Color.rgb(255, 214, 10),
                 Color.rgb(48, 176, 84),
                 Color.rgb(30, 136, 229),
+                Color.rgb(126, 87, 225),
+                Color.rgb(240, 98, 166),
                 Color.BLACK,
                 Color.WHITE,
             )
@@ -507,6 +570,17 @@ class EditView(c: Context, private val k: Colors) : View(c) {
 
     lateinit var cover: Cover
         private set
+
+    /** While the thickness changes, the picture shows how thick that is. */
+    fun hint(on: Boolean) {
+        removeCallbacks(unhint)
+        if (!on) return unhint.run()
+        tip.go(1f)
+        postDelayed(unhint, 900)
+    }
+
+    private val tip = Spring(0f, Spring.Kind.FAST) { invalidate() }
+    private val unhint = Runnable { tip.go(0f) }
 
     private var up = 0
     private var down = 0
@@ -769,6 +843,15 @@ class EditView(c: Context, private val k: Colors) : View(c) {
         // A long page goes on behind the buttons, but softly.
         veil(g, 0f, up.toFloat())
         veil(g, height.toFloat(), height - down.toFloat())
+        if (tip.at > .02f) {
+            val r = thick * whole.width() * scale / 2 * tip.at
+            val y = up + (height - up - down) / 2f
+            line.style = Paint.Style.FILL
+            line.color = Color.WHITE
+            g.drawCircle(width / 2f, y, r + dpf(3) * tip.at, line)
+            line.color = if (pen in Task.HIDE.pens) k.main else ink
+            g.drawCircle(width / 2f, y, r, line)
+        }
     }
 
     private fun veil(g: Canvas, from: Float, to: Float) {
@@ -1050,34 +1133,28 @@ class EditView(c: Context, private val k: Colors) : View(c) {
     }
 }
 
-/** A color or a thickness. The one in use turns into a cookie. */
+/** A color. It's round, and the one in use gets bigger and squarer, like Material's picked buttons. */
 @SuppressLint("ViewConstructor")
-class Dot(
-    c: Context,
-    private val k: Colors,
-    private val color: Int?,
-    private val on: () -> Boolean,
-    private val size: Int = 0,
-    click: () -> Unit,
-) : View(c) {
+class Dot(c: Context, private val k: Colors, private val color: Int, private val on: () -> Boolean, click: () -> Unit) :
+    View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shape = Path()
     private var was = on()
     private val grow = Spring(if (was) 1f else 0f, Spring.Kind.FAST) { invalidate() }
-    private val t
-        get() = grow.at
+    private val press = Spring(0f, Spring.Kind.FAST) { invalidate() }
 
     init {
-        layoutParams = LinearLayout.LayoutParams(dp(36), dp(56))
-        contentDescription =
-            if (color == null) listOf("Thin", "Medium", "Thick")[size]
-            else NAMES.getOrElse(ShotActivity.INKS.indexOf(color)) { "Color" }
+        contentDescription = NAMES.getOrElse(ShotActivity.INKS.indexOf(color)) { "Color" }
         role("android.widget.RadioButton", true)
         setOnClickListener {
             it.tick()
             click()
         }
         isSelected = was
+    }
+
+    override fun setPressed(on: Boolean) {
+        if (on != isPressed) press.go(if (on) 1f else 0f)
+        super.setPressed(on)
     }
 
     fun show() {
@@ -1091,72 +1168,73 @@ class Dot(
     override fun onDraw(g: Canvas) {
         val x = width / 2f
         val y = height / 2f
-        if (color == null) {
-            p.color = Colors.mix(k.cardHigh, k.second, t.coerceIn(0f, 1f))
-            shape.rewind()
-            if (t > .02f) shape.cookie(x, y, dpf(15) + dpf(3.5f) * t, t * .5f)
-            else shape.addCircle(x, y, dpf(15), Path.Direction.CW)
-            g.drawPath(shape, p)
-            p.color = k.ink
-            g.drawCircle(x, y, dpf(2.5f + 2.2f * size), p)
-            return
-        }
+        val t = grow.at
+        val r = dpf(13) + dpf(5) * t - dpf(2) * press.at
+        val corner = (r + (dpf(11) - r) * maxOf(t, press.at * .6f)).coerceIn(dpf(6), maxOf(dpf(6), r))
         // White on white and black on black still need an edge.
-        for ((c, more) in listOf(fade(k.ink, .28f) to dpf(1.5f), color to 0f)) {
+        val plain = color == Color.WHITE || color == Color.BLACK
+        for ((c, more) in listOfNotNull((fade(k.ink, .28f) to dpf(1)).takeIf { plain }, color to 0f)) {
             p.color = c
-            shape.rewind()
-            if (t > .02f) shape.cookie(x, y, dpf(13) + dpf(5) * t + more, t * .5f)
-            else shape.addCircle(x, y, dpf(13) + more, Path.Direction.CW)
-            g.drawPath(shape, p)
+            g.drawRoundRect(x - r - more, y - r - more, x + r + more, y + r + more, corner + more, corner + more, p)
         }
     }
 
     private companion object {
-        val NAMES =
-            listOf("Red", "Yellow", "Green", "Blue", "Black", "White")
+        val NAMES = listOf("Red", "Yellow", "Green", "Blue", "Purple", "Pink", "Black", "White")
     }
 }
 
-/** A small picture of one crop. */
+/** A small picture of one crop. The one in use gets rounder, with a thick edge. */
 @SuppressLint("ViewConstructor")
 class CropIdea(c: Context, private val k: Colors, private val v: EditView, private val r: Rect) :
     View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val clip = Path()
+    private val grow = Spring(0f, Spring.Kind.FAST) { invalidate() }
 
     init {
         role("android.widget.RadioButton", true)
         springy()
-        show()
+        if (v.ready && v.now.crop == r) {
+            isSelected = true
+            grow.jump(1f)
+        }
     }
 
     fun show() {
         val on = v.ready && v.now.crop == r
-        if (on != isSelected) isSelected = on
-        invalidate()
+        if (on != isSelected) {
+            isSelected = on
+            grow.go(if (on) 1f else 0f)
+        }
     }
 
     override fun onDraw(g: Canvas) {
         val b = v.picture() ?: return
         val w = width.toFloat()
         val h = height.toFloat()
+        val t = grow.at
         p.style = Paint.Style.FILL
-        p.color = if (isSelected) k.main else k.cardHigh
-        val out = dpf(if (isSelected) 8 else 12)
+        p.color = Colors.mix(k.surface, k.main, t.coerceIn(0f, 1f))
+        val out = dpf(12) + dpf(8) * t
         g.drawRoundRect(0f, 0f, w, h, out, out, p)
-        val e = dpf(if (isSelected) 3 else 2)
+        val e = dpf(4)
         val s = b.width / v.whole.width().toFloat()
         val src = RectF(r.left * s, r.top * s, r.right * s, r.bottom * s)
-        // Long ones show their top.
-        val tall = src.width() * (h - 2 * e) / (w - 2 * e)
-        if (src.height() > tall * 1.6f) src.bottom = src.top + tall
+        // It fills its place, and shows its top when it's longer.
+        val room = (w - 2 * e) / (h - 2 * e)
+        if (src.width() / src.height() < room) src.bottom = src.top + src.width() / room
+        else {
+            val less = (src.width() - src.height() * room) / 2
+            // A wide one is shown whole, or it would look like another crop.
+            if (less < src.width() * .12f) src.inset(less, 0f)
+        }
         val q = minOf((w - 2 * e) / src.width(), (h - 2 * e) / src.height())
         val x = (w - src.width() * q) / 2
         val y = (h - src.height() * q) / 2
         val to = RectF(x, y, x + src.width() * q, y + src.height() * q)
         clip.rewind()
-        // One that fills the button has its corners too.
-        val corner = if (to.width() > w - 3 * e && to.height() > h - 3 * e) out - e else dpf(2)
+        val corner = if (to.height() > h - 3 * e) out - e else dpf(4)
         clip.addRoundRect(to, corner, corner, Path.Direction.CW)
         g.save()
         g.clipPath(clip)
@@ -1379,26 +1457,22 @@ fun Page.shotTool() {
     val phone =
         PhoneArt(a, c) { g, w, h, p ->
             article(g, w, h, p, fade(c.soft, .55f), 9)
-            // The bar, as it really looks.
+            // The bar, as it really looks: 360 dp are 100 of these.
             val u = w / 100
             val y = h - 9 * u
             val k = BarColors(c)
-            p.color = k.box
-            g.drawRoundRect(6.7f * u, y - 20 * u, 93.3f * u, y, 10 * u, 10 * u, p)
-            p.color = c.bg
-            g.drawRoundRect(10.6f * u, y - 17.2f * u, 21.7f * u, y - 2.8f * u, 1.6f * u, 1.6f * u, p)
-            p.color = fade(c.soft, .55f)
-            for (i in 0..2) {
-                val t = y - (14.6f - 4 * i) * u
-                g.drawRoundRect(12.5f * u, t, (if (i == 2) 17 else 20) * u, t + 1.8f * u, u, u, p)
+            fun box(x: Float, up: Float, wide: Float, high: Float, r: Float, color: Int) {
+                p.color = color
+                g.drawRoundRect(x * u, y - (up + high) * u, (x + wide) * u, y - up * u, r * u, r * u, p)
             }
-            for ((i, x) in listOf(24.4f to 37.8f, 40f to 60f, 62.2f to 75.6f, 77.8f to 91.1f).withIndex()) {
-                val r = minOf(x.second - x.first, 15.6f) / 2 * u
-                p.color = if (i == 1) k.main else k.picked
-                g.drawRoundRect(x.first * u, y - 17.8f * u, x.second * u, y - 2.2f * u, r, r, p)
-                p.color = if (i == 1) k.onMain else k.onPicked
-                g.drawCircle((x.first + x.second) / 2 * u, y - 10 * u, 2.2f * u, p)
-            }
+            box(3.3f, 0f, 18.9f, 38.9f, 3.4f, k.box)
+            box(5f, 1.7f, 15.5f, 35.5f, 1.7f, c.bg)
+            for (i in 0..5) box(7f, 32f - 5f * i, if (i % 3 == 2) 7f else 11.5f, 2f, 1f, fade(c.soft, .55f))
+            box(25.6f, 0f, 53.3f, 17.8f, 8.9f, k.box)
+            box(42.2f, 2.2f, 20f, 13.4f, 6.7f, k.main)
+            box(81.1f, 1.1f, 15.6f, 15.6f, 4.4f, k.button)
+            for ((x, color) in listOf(34.5f to k.ink, 52.2f to k.onMain, 70f to k.ink, 88.9f to k.onButton))
+                box(x - 2.2f, 6.7f, 4.4f, 4.4f, 2.2f, color)
         }
     hero(phone, 200)
     live { phone.invalidate() }
