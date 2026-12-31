@@ -22,7 +22,7 @@ body:
       label: Your phone
       description: In the app, open **Settings** and tap **Version**. It copies the lines to paste here.
       placeholder: |
-        Android Toolbox 1.0.0 (21)
+        Android Toolbox 1.0.1 (22)
         Android 16, Pixel 8
     validations:
       required: true
