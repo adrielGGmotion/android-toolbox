@@ -91,9 +91,20 @@ fun Page.colorLooks() {
     ) {
         save("look", it)
     } // Drawn once, so scrolling stays light.
+    val base =
+        pick(
+            "Your apps are",
+            "base",
+            "auto",
+            listOf("auto" to "Auto", "light" to "White", "dark" to "Dark"),
+        )
+    live {
+        (base.parent as View).visibility =
+            if (Looks.of(cfg.str("look", "ink")).flips) View.VISIBLE else View.GONE
+    }
     knob("Strength", "strength", 10, 100, 100, 5)
     note(
-        "E-ink is easy on the eyes for long reading. Blueprint and the terminals turn white apps dark."
+        "E-ink is easy on the eyes for long reading. Blueprint and the terminals turn white apps dark. On Auto they follow your dark theme, so dark apps stay dark."
     )
     how("Each look is a table of 12 numbers, worked out for how a screen mixes light.")
 }

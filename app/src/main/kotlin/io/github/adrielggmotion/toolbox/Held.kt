@@ -170,6 +170,7 @@ object Held {
 
 class HoldService : Service() {
     private var landscape = false
+    private var night = false
 
     private val screenOn =
         object : BroadcastReceiver() {
@@ -216,6 +217,7 @@ class HoldService : Service() {
         super.onCreate()
         alive = this
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        night = ScreenLook.night
         registerReceiver(
             screenOn,
             IntentFilter(Intent.ACTION_SCREEN_ON).apply {
@@ -288,6 +290,10 @@ class HoldService : Service() {
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
+        if (ScreenLook.night != night) {
+            night = ScreenLook.night
+            Work.io { Held.refresh("looks") }
+        }
         val now = c.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (now != landscape) {
             landscape = now
@@ -696,7 +702,7 @@ object ScreenLook {
         if ("looks" in on)
             add(
                 fade(
-                    Looks.of(Cfg("looks").str("look", "ink")).m,
+                    Looks.of(Cfg("looks").str("look", "ink")).on(darkApps(on)),
                     Cfg("looks").int("strength", 100) / 100f,
                 )
             )
@@ -709,6 +715,23 @@ object ScreenLook {
         // Never fully black, even with both at their darkest.
         if (light < 1f) add(scale(Math.pow(maxOf(light, .1f).toDouble(), 2.2).toFloat()))
         return m
+    }
+
+    /** The phone's own dark theme. */
+    val night
+        get() =
+            app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
+
+    /** If the apps are dark by the time a look gets them. A tool that swaps light and dark counts. */
+    fun darkApps(on: Set<String> = emptySet()): Boolean {
+        val dark =
+            when (Cfg("looks").str("base", "auto")) {
+                "light" -> false
+                "dark" -> true
+                else -> night
+            }
+        return dark xor ("smart" in on) xor ("mono" in on && Cfg("mono").flag("flip", false))
     }
 
     private fun scale(k: Float) = floatArrayOf(k, 0f, 0f, 0f, k, 0f, 0f, 0f, k, 0f, 0f, 0f)

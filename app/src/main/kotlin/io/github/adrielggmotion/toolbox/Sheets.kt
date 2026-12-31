@@ -311,7 +311,18 @@ object Sheets {
 
 /** Color looks for the whole screen. Each one is 9 numbers and 3 to add, in linear light. */
 object Looks {
-    class Look(val id: String, val name: String, val m: FloatArray)
+    /** [dark] is for what is dark already, so a look made for white pages doesn't light it up. */
+    class Look(
+        val id: String,
+        val name: String,
+        val m: FloatArray,
+        private val dark: FloatArray? = null,
+    ) {
+        /** True when the look turns white pages dark. */
+        val flips = dark != null
+
+        fun on(darkApps: Boolean) = if (darkApps && dark != null) dark else m
+    }
 
     private const val R = .2126f
     private const val G = .7152f
@@ -336,6 +347,10 @@ object Looks {
         )
     }
 
+    /** Bright lines on a deep page, whichever way around the app draws them. */
+    private fun lines(id: String, name: String, bright: FloatArray, deep: FloatArray) =
+        Look(id, name, duo(bright, deep), duo(deep, bright))
+
     private fun rows(r: List<Float>, g: List<Float>, b: List<Float>) =
         floatArrayOf(r[0], g[0], b[0], r[1], g[1], b[1], r[2], g[2], b[2], r[3], g[3], b[3])
 
@@ -356,20 +371,23 @@ object Looks {
                 "Noir",
                 FloatArray(12) { i -> if (i < 9) floatArrayOf(R, G, B)[i / 3] * 1.55f else -.09f },
             ),
-            Look(
+            lines(
                 "blue",
                 "Blueprint",
-                duo(floatArrayOf(.86f, .94f, 1f), floatArrayOf(.006f, .045f, .27f)),
+                floatArrayOf(.86f, .94f, 1f),
+                floatArrayOf(.006f, .045f, .27f),
             ),
-            Look(
+            lines(
                 "amber",
                 "Amber terminal",
-                duo(floatArrayOf(1f, .42f, 0f), floatArrayOf(.012f, .006f, 0f)),
+                floatArrayOf(1f, .42f, 0f),
+                floatArrayOf(.012f, .006f, 0f),
             ),
-            Look(
+            lines(
                 "green",
                 "Green terminal",
-                duo(floatArrayOf(.10f, 1f, .16f), floatArrayOf(.002f, .012f, .003f)),
+                floatArrayOf(.10f, 1f, .16f),
+                floatArrayOf(.002f, .012f, .003f),
             ),
             Look(
                 "pocket",

@@ -387,7 +387,7 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
         options: List<Pair<T, String>>,
         chosen: () -> T,
         pick: (T) -> Unit,
-    ) {
+    ): View {
         val f = Grid(a)
         val all = options.map { (v, name) ->
             v to
@@ -402,6 +402,7 @@ class Page(val a: ToolActivity, val tool: Tool, private val box: LinearLayout) {
             val now = chosen()
             all.forEach { it.second.isSelected = it.first == now }
         }
+        return f
     }
 
     fun named(label: String?, v: View) {
