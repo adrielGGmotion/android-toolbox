@@ -5,9 +5,9 @@
 **135 small tools for your phone, in one app.**<br>
 No root. No internet. No ads. No trackers.
 
-<img src="docs/equalizer.png" width="31%" alt="Equalizer, in orange">
-<img src="docs/filters.png" width="31%" alt="The same screen in seven looks, one after the other">
-<img src="docs/volume-tricks.png" width="31%" alt="Volume tricks, in green">
+<img src="docs/pictures/equalizer.png" width="31%" alt="Equalizer, in orange">
+<img src="docs/pictures/filters.png" width="31%" alt="The same screen in seven looks, one after the other">
+<img src="docs/pictures/volume-tricks.png" width="31%" alt="Volume tricks, in green">
 
 <br><br>
 
@@ -30,9 +30,9 @@ Don't want Shizuku? About half of the tools work without it.
 E-ink for reading, red light for the night, an old terminal for fun.<br>
 These are real filters over every app, and they can stay out of your screenshots.
 
-<img src="docs/red-lamp.png" width="31%" alt="The home screen of the app under Red lamp">
-<img src="docs/looks.png" width="31%" alt="The page with all the looks">
-<img src="docs/tools.png" width="31%" alt="The list of tools, starting with the filters">
+<img src="docs/pictures/red-lamp.png" width="31%" alt="The home screen of the app under Red lamp">
+<img src="docs/pictures/looks.png" width="31%" alt="The page with all the looks">
+<img src="docs/pictures/tools.png" width="31%" alt="The list of tools, starting with the filters">
 
 <br>
 
@@ -41,9 +41,9 @@ These are real filters over every app, and they can stay out of your screenshots
 What you turn on hangs from the outlet, and one switch turns it all off.<br>
 Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 
-<img src="docs/outlet.png" width="31%" alt="Three tools plugged into the outlet, in purple">
-<img src="docs/way-out.png" width="31%" alt="The way out on the volume buttons, in blue">
-<img src="docs/app-lock.png" width="31%" alt="App lock, in pink">
+<img src="docs/pictures/outlet.png" width="31%" alt="Three tools plugged into the outlet, in purple">
+<img src="docs/pictures/way-out.png" width="31%" alt="The way out on the volume buttons, in blue">
+<img src="docs/pictures/app-lock.png" width="31%" alt="App lock, in pink">
 
 <br>
 
@@ -238,7 +238,7 @@ There is no internet permission, so nothing can leave the phone through this app
 
 </details>
 
-Curious or want to help? Here is [how it works](docs/how-it-works.md) and [how to build it](docs/building.md).
+Curious? Here is [how it works](docs/how-it-works.md) and [how to build it](docs/building.md). Want to help? Start [here](.github/CONTRIBUTING.md).
 
 ## Thanks
 
