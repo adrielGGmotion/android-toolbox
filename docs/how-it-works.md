@@ -57,6 +57,9 @@ Without Shizuku, Red lamp, Extra dim, Color lens and Pixel dots use a normal ove
 | `Care.kt` | Eye breaks and the neck check |
 | `Ledger.kt` | Old values, for going back |
 | `Rescue.kt`, `assets/keys.sh` | The way out on the volume buttons |
+| `Shots.kt`, `Toolbar.kt` | The bar after a screenshot |
+| `ShotEdit.kt` | Its editor: crop, pens and blur |
+| `ShotScroll.kt`, `Stitch.kt`, `ScrollBar.kt` | Long screenshots: scrolling, joining, and leaving the scrollbar out |
 | `Lock.kt` | App lock |
 | `Record.kt` | The screen recorder, and how it cuts the bars away |
 | `Acts.kt`, `Float.kt` | Volume tricks, the floating button and the sleep timer |
