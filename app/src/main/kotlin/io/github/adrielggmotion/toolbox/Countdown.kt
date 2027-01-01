@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * For changes that could leave the screen hard to use. The change goes back by itself unless the
@@ -27,22 +28,33 @@ object Countdown {
 
     const val THEN = "then"
 
-    private var flag = ""
+    /** Keep-flag path and saved undo commands captured before the change runs. */
+    class Armed(val flag: String, val undo: List<String>)
+
+    private val seq = AtomicLong()
 
     /** Runs on the io thread, before the change. */
-    fun arm(tool: String) {
-        if (tool == "shrink") return // It can't outlive the app anyway.
-        flag = "/data/local/tmp/.toolbox_keep_${System.currentTimeMillis()}"
+    fun arm(tool: String): Armed {
+        if (tool == "shrink") return Armed("", emptyList()) // It can't outlive the app anyway.
+        val flag =
+            "/data/local/tmp/.toolbox_keep_${System.currentTimeMillis()}_${seq.incrementAndGet()}"
         home.edit().putString("unsure", tool).commit()
         val undo =
-            (Ledger.all().firstOrNull { it.tool == "size" }?.undo?.toTypedArray()
-                    ?: SizeInfo.wayBack())
-                .joinToString("; ")
-        val job = "sleep ${SECONDS + 6}; [ -e $flag ] || { $undo; }; rm -f $flag"
+            Ledger.all().firstOrNull { it.tool == "size" }?.undo ?: SizeInfo.wayBack().toList()
+        val job =
+            "sleep ${SECONDS + 6}; [ -e $flag ] || { ${undo.joinToString("; ")}; }; rm -f $flag"
         Shell.run("setsid sh -c ${q(job)} >/dev/null 2>&1 </dev/null &")
+        return Armed(flag, undo)
     }
 
-    fun keep() {
+    /** Runs saved undo commands on the io thread; true only if none were refused. */
+    fun restore(undo: List<String>): Boolean {
+        var ok = true
+        for (cmd in undo) if (Shell.run(cmd).refused) ok = false
+        return ok
+    }
+
+    fun keep(flag: String) {
         if (flag.isNotEmpty()) Shell.run("touch $flag")
         home.edit().remove("unsure").apply()
     }
@@ -65,7 +77,8 @@ class CountdownActivity : Screen() {
     private lateinit var box: LinearLayout
     private var left = Countdown.SECONDS
     private var kept = false
-    private var done = false
+    @Volatile private var armed = Countdown.Armed("", emptyList())
+    @Volatile private var done = false
 
     private val tick =
         object : Runnable {
@@ -116,18 +129,26 @@ class CountdownActivity : Screen() {
         root.addView(box, FrameLayout.LayoutParams(FILL, FILL))
         box.visibility = View.INVISIBLE
         Work.io {
-            Countdown.arm(plug.id)
+            val myArmed = Countdown.arm(plug.id)
+            armed = myArmed
+            if (done) {
+                Countdown.keep(myArmed.flag)
+                return@io
+            }
             val r = plug.turn(true)
-            Work.ui {
-                if (r.ok) {
-                    box.visibility = View.VISIBLE
-                    tick.run()
-                } else {
-                    done = true
-                    Countdown.settled()
+            if (!r.ok) {
+                done = true
+                rollback(myArmed)
+                Work.ui {
                     Bus.report(r)
                     box.postDelayed({ finish() }, 2600)
                 }
+                return@io
+            }
+            Work.ui {
+                if (done) return@ui
+                box.visibility = View.VISIBLE
+                tick.run()
             }
         }
     }
@@ -141,14 +162,14 @@ class CountdownActivity : Screen() {
         if (done) return
         done = true
         kept = keep
+        val myArmed = armed
         Work.io {
             if (keep) {
-                Countdown.keep()
+                Countdown.keep(myArmed.flag)
                 Outlet.forget(plug.id)
                 Bus.changed()
             } else {
-                plug.turn(false)
-                Countdown.settled()
+                rollback(myArmed)
             }
         }
         intent
@@ -157,6 +178,12 @@ class CountdownActivity : Screen() {
             ?.takeIf { it.isNotEmpty() && !isFinishing && awake }
             ?.let { next -> Countdown.start(this, Plugs.of(next[0])!!, next.drop(1)) }
         finish()
+    }
+
+    private fun rollback(myArmed: Countdown.Armed) {
+        val toolOk = plug.turn(false).ok
+        val stateOk = Countdown.restore(myArmed.undo)
+        if (toolOk && stateOk) Countdown.keep(myArmed.flag) else Countdown.settled()
     }
 
     private var awake = true
