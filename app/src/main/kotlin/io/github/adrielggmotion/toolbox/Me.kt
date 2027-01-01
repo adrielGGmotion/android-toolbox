@@ -24,8 +24,7 @@ import kotlin.math.roundToInt
 
 /** Who made this. The picture is inside the app, so nothing is loaded from anywhere. */
 fun maker(a: Screen): View {
-    val pink =
-        a.getColor(android.R.color.system_accent3_200) // The same in dark, where it can shine.
+    val pink = a.c.glow // The same in dark, where it can shine.
     fun link(label: String, says: String, icon: Int, ink: Int, page: String) =
         (a.button(label, icon) {
                 a.open(
@@ -59,11 +58,11 @@ fun maker(a: Screen): View {
                     "Sponsor",
                     "GitHub Sponsors",
                     R.drawable.ic_favorite,
-                    a.getColor(android.R.color.system_accent3_900),
+                    a.c.onGlow,
                     Links.SPONSORS,
                 ),
                 pink,
-                a.getColor(android.R.color.system_accent3_900),
+                a.c.onGlow,
             ),
         )
 }

@@ -172,8 +172,6 @@ class ToolsArt(a: Screen) : LinearLayout(a) {
     private var shut = 0f
     private var run: ValueAnimator? = null
 
-    private fun tone(id: Int) = context.getColor(id)
-
     init {
         orientation = VERTICAL
         setWillNotDraw(false)
@@ -304,13 +302,13 @@ class ToolsArt(a: Screen) : LinearLayout(a) {
         g.translate(0f, dpf(6))
         g.drawPath(Socket.path(box), Socket.paint(Colors.mix(c.third, c.onThird, .45f), dpf(26)))
         g.restore()
-        g.drawPath(Socket.path(box), Socket.paint(tone(android.R.color.system_accent3_10), dpf(26)))
+        g.drawPath(Socket.path(box), Socket.paint(c.plate, dpf(26)))
         box.inset(dpf(15), dpf(13))
         g.drawPath(
             Socket.path(box),
-            Socket.paint(tone(android.R.color.system_accent3_100), dpf(20)),
+            Socket.paint(c.face, dpf(20)),
         )
-        p.color = tone(android.R.color.system_accent3_900)
+        p.color = c.onGlow
         box.inset(dpf(-8), dpf(-8))
         Socket.holes(g, box, p, shut)
     }
@@ -340,15 +338,13 @@ class PressArt(a: Screen) : View(a) {
         Rescue.COMBO.forEachIndexed { i, k ->
             val x = left + step * (i + .5f)
             val r = step * .46f
-            p.color = if (k == 'U') c.main else context.getColor(android.R.color.system_accent3_200)
+            p.color = if (k == 'U') c.main else c.glow
             shape.cookie(x, height / 2f, r, i * .5f)
             g.drawPath(shape, p)
             val d = if (k == 'U') up else down
             val s = (r * .48f).toInt()
             d.setBounds(x.toInt() - s, height / 2 - s, x.toInt() + s, height / 2 + s)
-            d.setTint(
-                if (k == 'U') c.onMain else context.getColor(android.R.color.system_accent3_900)
-            )
+            d.setTint(if (k == 'U') c.onMain else c.onGlow)
             d.draw(g)
         }
     }

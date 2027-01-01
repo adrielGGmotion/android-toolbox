@@ -29,6 +29,12 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash</item>
         <item name="android:windowSplashScreenBackground">@color/tape</item>
     </style>
+    <!-- On top of the others while "Pure black" is on. -->
+    <style name="Mono" parent="">
+        <item name="android:colorAccent">@android:color/white</item>
+        <item name="android:colorControlActivated">@android:color/white</item>
+        <item name="android:textColorHighlight">#66FFFFFF</item>
+    </style>
     <style name="App.Glass">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>

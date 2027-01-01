@@ -552,7 +552,7 @@ class SettingsPage(private val a: Screen) {
                     toggle(
                         R.drawable.ic_dark_mode,
                         "Pure black",
-                        "Real black in the dark theme",
+                        "The dark theme in black and white, with no colors",
                         home.getBoolean("black", false),
                     ) {
                         home.edit().putBoolean("black", it).apply()

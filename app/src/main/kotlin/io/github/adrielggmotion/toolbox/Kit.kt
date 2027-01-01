@@ -59,54 +59,81 @@ object Fonts {
         }
 }
 
-/** The wallpaper colors that Android made, sorted by the job they do here. */
+/**
+ * The wallpaper colors that Android made, sorted by the job they do here. With "Pure black" on, the
+ * dark theme has no colors at all: black, white, and a few grays where things need an edge.
+ */
 class Colors(c: Context) {
     val dark =
         c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
             Configuration.UI_MODE_NIGHT_YES
-    private val black = dark && home.getBoolean("black", false)
+
+    /** Black and white, without the colors of the wallpaper. */
+    val mono = dark && home.getBoolean("black", false)
     private val get = { id: Int -> c.getColor(id) }
 
-    private fun pick(light: Int, night: Int) = get(if (dark) night else light)
+    private fun pick(light: Int, night: Int, gray: Int) =
+        if (mono) gray(gray) else get(if (dark) night else light)
 
-    val bg =
-        if (black) Color.BLACK
-        else pick(android.R.color.system_neutral1_10, android.R.color.system_neutral1_900)
+    val bg = pick(android.R.color.system_neutral1_10, android.R.color.system_neutral1_900, 0)
     val card =
-        if (dark) mix(bg, get(android.R.color.system_neutral1_800), if (black) .62f else .7f)
+        if (mono) gray(20)
+        else if (dark) mix(bg, get(android.R.color.system_neutral1_800), .7f)
         else get(android.R.color.system_neutral1_50)
     val cardHigh =
-        if (dark) mix(bg, get(android.R.color.system_neutral1_700), .75f)
+        if (mono) gray(38)
+        else if (dark) mix(bg, get(android.R.color.system_neutral1_700), .75f)
         else get(android.R.color.system_neutral1_100)
-    val ink = pick(android.R.color.system_neutral1_900, android.R.color.system_neutral1_50)
-    val soft = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_200)
-    val line = pick(android.R.color.system_neutral2_200, android.R.color.system_neutral2_700)
-    val main = pick(android.R.color.system_accent1_600, android.R.color.system_accent1_200)
-    val onMain = pick(android.R.color.system_accent1_0, android.R.color.system_accent1_800)
-    val on = pick(android.R.color.system_accent1_100, android.R.color.system_accent1_700)
-    val onOn = pick(android.R.color.system_accent1_900, android.R.color.system_accent1_100)
-    val second = pick(android.R.color.system_accent2_100, android.R.color.system_accent2_700)
-    val onSecond = pick(android.R.color.system_accent2_900, android.R.color.system_accent2_100)
-    val third = pick(android.R.color.system_accent3_200, android.R.color.system_accent3_600)
-    val onThird = pick(android.R.color.system_accent3_900, android.R.color.system_accent3_50)
+    val ink = pick(android.R.color.system_neutral1_900, android.R.color.system_neutral1_50, 255)
+    val soft = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_200, 190)
+    val line = pick(android.R.color.system_neutral2_200, android.R.color.system_neutral2_700, 62)
+    val main = pick(android.R.color.system_accent1_600, android.R.color.system_accent1_200, 255)
+    val onMain = pick(android.R.color.system_accent1_0, android.R.color.system_accent1_800, 0)
+    val on = pick(android.R.color.system_accent1_100, android.R.color.system_accent1_700, 56)
+    val onOn = pick(android.R.color.system_accent1_900, android.R.color.system_accent1_100, 255)
+    val second = pick(android.R.color.system_accent2_100, android.R.color.system_accent2_700, 46)
+    val onSecond = pick(android.R.color.system_accent2_900, android.R.color.system_accent2_100, 255)
+    val third = pick(android.R.color.system_accent3_200, android.R.color.system_accent3_600, 68)
+    val onThird = pick(android.R.color.system_accent3_900, android.R.color.system_accent3_50, 255)
+
+    /** The third color for art: bright in the light theme and in the dark one. */
+    val glow = if (mono) Color.WHITE else get(android.R.color.system_accent3_200)
+    val onGlow = if (mono) Color.BLACK else get(android.R.color.system_accent3_900)
+
+    /** The face of the outlet, and the plate around it. */
+    val face = if (mono) gray(214) else get(android.R.color.system_accent3_100)
+    val plate = if (mono) Color.WHITE else get(android.R.color.system_accent3_10)
 
     /**
-     * Material's surface container, which Android 14 and newer have by name. In the dark it's one step
-     * lighter, because a shadow doesn't show there.
+     * Material's surface container, which Android 14 and newer have by name. In the dark it's one
+     * step lighter, because a shadow doesn't show there.
      */
     val surface =
-        if (android.os.Build.VERSION.SDK_INT >= 34)
-            pick(
-                android.R.color.system_surface_container_light,
-                android.R.color.system_surface_container_high_dark,
+        if (mono) gray(28)
+        else if (android.os.Build.VERSION.SDK_INT >= 34)
+            get(
+                if (dark) android.R.color.system_surface_container_high_dark
+                else android.R.color.system_surface_container_light
             )
-        else if (dark) mix(get(android.R.color.system_neutral1_900), get(android.R.color.system_neutral1_800), .8f)
-        else mix(get(android.R.color.system_neutral1_50), get(android.R.color.system_neutral1_100), .4f)
+        else if (dark)
+            mix(
+                get(android.R.color.system_neutral1_900),
+                get(android.R.color.system_neutral1_800),
+                .8f,
+            )
+        else
+            mix(
+                get(android.R.color.system_neutral1_50),
+                get(android.R.color.system_neutral1_100),
+                .4f,
+            )
     val warn = if (dark) Color.rgb(255, 180, 171) else Color.rgb(186, 26, 26)
     val warnBox = if (dark) Color.rgb(92, 25, 22) else Color.rgb(255, 218, 214)
     val onWarnBox = if (dark) Color.rgb(255, 218, 214) else Color.rgb(65, 0, 2)
 
     companion object {
+        private fun gray(v: Int) = Color.rgb(v, v, v)
+
         fun mix(a: Int, b: Int, t: Float) =
             Color.rgb(
                 (Color.red(a) + (Color.red(b) - Color.red(a)) * t).toInt(),
@@ -153,6 +180,7 @@ abstract class Screen : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         c = Colors(this)
+        if (c.mono) theme.applyStyle(R.style.Mono, true)
         window.setDecorFitsSystemWindows(false)
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(c.bg))
         root = if (scrims) Scrims() else FrameLayout(this)

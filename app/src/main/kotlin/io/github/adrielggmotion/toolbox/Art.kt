@@ -475,7 +475,8 @@ class StripSocket(
                 0 -> colors.main
                 1 -> colors.onOn
                 else ->
-                    if (colors.dark) colors.third
+                    if (colors.mono) colors.main
+                    else if (colors.dark) colors.third
                     else Colors.mix(colors.third, colors.onThird, .45f)
             }
         val hue = Colors.mix(full, colors.on, .72f * (1 - power))
@@ -670,7 +671,7 @@ class Rocker(c: Context, private val colors: Colors) : View(c) {
         canvas.drawRoundRect(l, top, r, top + h, dpf(10), dpf(10), p)
         val inset = dpf(4)
         val off = Colors.mix(colors.on, Color.BLACK, .22f)
-        val glow = Color.rgb(255, 92, 40)
+        val glow = if (colors.mono) Color.WHITE else Color.rgb(255, 92, 40)
         val half = (h - inset * 2) / 2
         p.color = Colors.mix(off, glow, t)
         canvas.drawRoundRect(l + inset, top + inset, r - inset, top + h - inset, dpf(7), dpf(7), p)
@@ -678,7 +679,9 @@ class Rocker(c: Context, private val colors: Colors) : View(c) {
         p.color = fade(Color.BLACK, .28f)
         val y = top + inset + half * (1 - t)
         canvas.drawRoundRect(l + inset, y, r - inset, y + half, dpf(7), dpf(7), p)
-        p.color = fade(Color.WHITE, .5f + .5f * t)
+        p.color =
+            if (colors.mono) Colors.mix(colors.soft, Color.BLACK, t)
+            else fade(Color.WHITE, .5f + .5f * t)
         val cx = (l + r) / 2
         canvas.drawRoundRect(
             cx - dpf(1.2f),
