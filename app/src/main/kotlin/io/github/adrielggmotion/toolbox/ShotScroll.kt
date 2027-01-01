@@ -124,9 +124,10 @@ object ShotShell {
             var left = 0 // What the page still owes the finger from the last time.
 
             /** Looks at the page after it moved by about [far]. */
-            fun look(far: Int): Stitch.Step {
+            fun look(far: Int, guess: (Stitch) -> Boolean): Stitch.Step {
                 spare.at = eye.look(spare.px)
-                val step = stitch.add(spare, far)
+                var step = stitch.add(spare, far, false)
+                if (step == Stitch.Step.UNSURE && guess(stitch)) step = stitch.add(spare, far)
                 if (step == Stitch.Step.MOVED) {
                     steps++
                     val free = now
@@ -141,7 +142,7 @@ object ShotShell {
                 if (end) break
                 val before = steps
                 // A busy app may have moved after all.
-                if (left > 0) look(left)
+                if (left > 0) look(left) { true }
                 left = 0
                 // The finger stays down between the two halves, so the page can't slide away.
                 val half = (h * HALF).toInt()
@@ -156,20 +157,19 @@ object ShotShell {
                         y -= half
                         behind += half
                         Thread.sleep(70)
-                        step = look(behind)
+                        step = look(behind) { false }
                         if (step == Stitch.Step.MOVED) behind -= stitch.moved
                     }
                 } finally {
                     Hand.up(x, y)
                 }
                 // The page didn't come along all the way. At its end it stretches, and a busy one
-                // is
-                // late. Once it rests, it can be told.
+                // is late. Once it rests, it can be told.
                 var still = 0
                 for (wait in longArrayOf(250, 400, 600, 800, 1000)) {
                     if (behind < h / 20) break
                     Thread.sleep(wait)
-                    step = look(behind)
+                    step = look(behind) { it.rests || wait >= 600 }
                     if (step == Stitch.Step.MOVED) {
                         behind -= stitch.moved
                         still = 0

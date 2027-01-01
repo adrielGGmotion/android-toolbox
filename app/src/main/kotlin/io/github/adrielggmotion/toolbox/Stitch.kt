@@ -107,11 +107,15 @@ class Stitch(
     class Shot(val px: ByteArray, var at: Int, h: Int) {
         val sums = LongArray(h)
         val flat = BooleanArray(h)
+
+        /** The right edge as it was on the screen. In [px] the scroll bar gets painted over. */
+        var edge = IntArray(0)
     }
 
     enum class Step {
         MOVED,
         SAME,
+        UNSURE,
         LOST,
     }
 
@@ -122,6 +126,15 @@ class Stitch(
 
     /** How far the page went the last time. */
     var moved = 0
+        private set
+
+    private val x0 = w / 25
+    private val x1 = w * 23 / 25
+    private val bar = ScrollBar(w, h, x1)
+    private val before = LongArray(h)
+
+    /** The newest picture looks like the one before it, so nothing moves anymore. */
+    var rests = false
         private set
 
     fun begin(s: Shot) {
@@ -142,13 +155,22 @@ class Stitch(
     /**
      * When it says MOVED, [s] is the newest picture now, and the one before it is free again. [far]
      * is how far the finger went, or 0 when nobody knows.
+     *
+     * At its end a page stretches under the finger, and then nothing is quite where it was. So as
+     * long as it may be stretched, only rows that are exactly the same count. With [guess], pieces
+     * that look alike are enough.
      */
-    fun add(s: Shot, far: Int = 0): Step {
+    fun add(s: Shot, far: Int = 0, guess: Boolean = true): Step {
         val a = last!!
         read(s)
-        val shift = shift(a, s, far)
-        if (shift <= 0) return if (shift == 0) Step.SAME else Step.LOST
+        rests = (h / 8 until h * 7 / 8).count { s.sums[it] != before[it] } < h / 40
+        s.sums.copyInto(before)
+        val shift = shift(a, s, far, guess)
+        if (shift == 0) return Step.SAME
+        if (shift < 0) return if (guess) Step.LOST else Step.UNSURE
         moved = shift
+        bar.compare(a, s, shift)
+        bar.sweep(a)
         val seam = seam(a, s, shift)
         for (y in from until seam) row(a.px, a.at + y * w * 4)
         from = maxOf(seam, from) - shift
@@ -158,14 +180,14 @@ class Stitch(
 
     fun end() {
         val a = last ?: return
+        bar.sweep(a)
         for (y in from until h) row(a.px, a.at + y * w * 4)
         last = null
     }
 
     /** One number for each row. The right edge stays out of it, because of the scroll bar. */
     private fun read(s: Shot) {
-        val x0 = w / 25
-        val x1 = w * 23 / 25
+        bar.read(s)
         for (y in 0 until h) {
             var i = s.at + (y * w + x0) * 4
             var sum = 1469598103934665603L
@@ -188,7 +210,7 @@ class Stitch(
             ((s.px[i + 2].toInt() and 255) shl 16)
 
     /** Rows the page moved up, 0 when it stands still, -1 when it can't be told. */
-    private fun shift(a: Shot, b: Shot, far: Int): Int {
+    private fun shift(a: Shot, b: Shot, far: Int, guess: Boolean): Int {
         if (still(a, b)) return 0
         // Rows that are there once say where they went. Ones that repeat could mean anything.
         val where = HashMap<Long, Int>()
@@ -208,7 +230,7 @@ class Stitch(
                 .take(6)
                 .maxByOrNull { agree(a, b, it, where) }
         if (good != null && agree(a, b, good, where) > .3f) return good
-        return pieces(a, b, far)
+        return if (guess) pieces(a, b, far) else -1
     }
 
     /** Nearly every row that has something on it is where it was. */
@@ -225,8 +247,9 @@ class Stitch(
 
     /**
      * Where whole rows don't match, small pieces still do: a wallpaper that stands still behind a
-     * chat, a video, or bubbles that change color on their way. Each piece says on its own how far it
-     * went, and most of the ones that moved have to say the same.
+     * chat, a video, or bubbles that change color on their way. Each piece says on its own how far
+     * it went, and most of the ones that moved have to say the same. In a list, much of each row
+     * looks like the row above it. Such a piece fits in more than one place, so it has no say.
      */
     private fun pieces(a: Shot, b: Shot, far: Int): Int {
         val la = light(a)
@@ -234,11 +257,12 @@ class Stitch(
         val top = h / 10
         val end = h * 9 / 10
         val tall = maxOf(8, h / 90)
-        // The page follows the finger, so it's near that place. Nobody knows it without a finger.
-        val low = if (far > 0) maxOf(1, far - h / 12) else 1
+        // The page follows the finger, but not further than to its own end.
+        val low = 1
         val high = if (far > 0) minOf(end - top - tall * 4, far + h / 40) else (end - top) * 3 / 4
         if (high <= low) return -1
         val votes = FloatArray(high + 2)
+        val offs = IntArray(high + 2)
         var stay = 0
         var all = 0
         for (y in top until end - tall step tall) for (c in 0 until PARTS) {
@@ -262,14 +286,19 @@ class Stitch(
             }
             var best = much * 2 / 5
             var at = -1
-            for (s in low..minOf(high, end - tall - y)) {
-                val o = off(s, best)
+            val last = minOf(high, end - tall - y)
+            val spare = much / 8
+            for (s in low..last) {
+                val o = off(s, best + spare)
+                offs[s] = o
                 if (o < best) {
                     best = o
                     at = s
                 }
             }
-            if (at > 0) votes[at] += 1f
+            if (at < 0) continue
+            if ((low..last).any { abs(it - at) > tall / 2 && offs[it] <= best + spare }) all--
+            else votes[at] += 1f
         }
         if (all < 12) return -1
         // One pixel off is the same answer.
@@ -291,8 +320,7 @@ class Stitch(
      * rows that are there once count.
      */
     private fun agree(a: Shot, b: Shot, shift: Int, where: Map<Long, Int>): Float {
-        var head = 0
-        while (head < h * 2 / 5 && a.sums[head] == b.sums[head]) head++
+        val head = head(a, b)
         var foot = h
         while (foot > h * 3 / 5 && a.sums[foot - 1] == b.sums[foot - 1]) foot--
         var all = 0
@@ -326,9 +354,7 @@ class Stitch(
      * from neither.
      */
     private fun seam(a: Shot, b: Shot, shift: Int): Int {
-        var head = 0
-        while (head < h * 2 / 5 && a.sums[head] == b.sums[head]) head++
-        val low = maxOf(shift + head, from)
+        val low = maxOf(shift + head(a, b), from)
         var best = -1
         var length = 0
         var start = low
@@ -350,6 +376,13 @@ class Stitch(
         // Hardly a row is exactly the same, so cut where the two look most alike.
         if (best < 0 || length < h / 30) best = alike(a, b, shift, low)
         return best.coerceIn(low.coerceAtMost(h), h)
+    }
+
+    /** A bar at the top stands still while the page moves under it. */
+    private fun head(a: Shot, b: Shot): Int {
+        var head = 0
+        while (head < h * 2 / 5 && a.sums[head] == b.sums[head]) head++
+        return head
     }
 
     private fun alike(a: Shot, b: Shot, shift: Int, low: Int): Int {
