@@ -269,8 +269,31 @@ object Shell {
     fun deleteShot(path: String): Boolean =
         call(ShellService.UNSHOT, { it.writeString(path) }) { it.readInt() == 1 } ?: false
 
-    /** Scrolls and joins. Takes as long as the page is. */
-    fun scrollShot(to: android.os.ParcelFileDescriptor, most: Int, tell: IBinder): Res {
+    /** The bars of the system and what is behind them, as it is right now. */
+    fun bars(): Bars? =
+        call(ShellService.BARS, {}) { if (it.readInt() == 1) Bars.read(it) else null }
+
+    /** Puts what [from] holds into the screenshot at [path]. */
+    fun replaceShot(path: String, from: android.os.ParcelFileDescriptor): Boolean =
+        call(
+            ShellService.RESHOT,
+            {
+                it.writeFileDescriptor(from.fileDescriptor)
+                it.writeString(path)
+            },
+        ) {
+            it.readInt() == 1
+        } ?: false
+
+    /**
+     * Scrolls and joins. Takes as long as the page is. [bare] leaves the bars of the system out.
+     */
+    fun scrollShot(
+        to: android.os.ParcelFileDescriptor,
+        most: Int,
+        tell: IBinder,
+        bare: Boolean,
+    ): Res {
         val said =
             call(
                 ShellService.SCROLL,
@@ -278,6 +301,7 @@ object Shell {
                     it.writeFileDescriptor(to.fileDescriptor)
                     it.writeInt(most)
                     it.writeStrongBinder(tell)
+                    it.writeInt(if (bare) 1 else 0)
                 },
             ) {
                 it.readString()

@@ -88,6 +88,8 @@ object Shots {
             val s = Shell.shot(after)
             if (s != null) {
                 if (!mine(s.path)) return s.file.close()
+                // Right away, while the app still looks like it does in the picture.
+                val bars = if (cfg.flag("bare", false)) Shell.bars() else null
                 // Shared ones stay a while, because the other app may still be reading.
                 folder.listFiles()?.forEach {
                     if (it.lastModified() < System.currentTimeMillis() - 3_600_000) it.delete()
@@ -106,11 +108,32 @@ object Shots {
                         }
                     }
                 }
+                if (bars != null && whole(copy)) bare(copy, s.path, bars)
                 if (cfg.flag("alone", !isSamsung))
                     Shell.run("cmd activity broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
                 return offer(ShotFile(copy, s.path, null))
             }
             Thread.sleep(200)
+        }
+    }
+
+    /** The picture without the system's bars takes the place of the one that has them. */
+    private fun bare(copy: File, path: String, bars: Bars) {
+        val new = File(folder, "bare_${copy.name}")
+        try {
+            if (
+                bars.clean(copy, new) &&
+                    ParcelFileDescriptor.open(new, ParcelFileDescriptor.MODE_READ_ONLY).use {
+                        Shell.replaceShot(path, it)
+                    }
+            ) {
+                new.renameTo(copy)
+                android.media.MediaScannerConnection.scanFile(app, arrayOf(path), null, null)
+            }
+        } catch (e: Exception) {
+            android.util.Log.w(TAG, "the bars stay in the picture", e)
+        } finally {
+            new.delete()
         }
     }
 
@@ -269,7 +292,7 @@ object Shots {
                     f,
                     ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE,
                 )
-                .use { Shell.scrollShot(it, cfg.int("most", 15), ear) }
+                .use { Shell.scrollShot(it, cfg.int("most", 15), ear, cfg.flag("bare", false)) }
         if (!r.ok) {
             f.delete()
             Work.ui { b.back(r.msg ?: "That didn't work here.") }

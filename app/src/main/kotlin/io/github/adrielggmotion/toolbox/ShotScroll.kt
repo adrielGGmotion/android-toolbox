@@ -54,6 +54,25 @@ object ShotShell {
         return f.delete()
     }
 
+    /** The screenshot keeps its name and its place. If it can't be written, the old one stays. */
+    fun replace(path: String, from: ParcelFileDescriptor): Boolean {
+        val f = File(path).canonicalFile
+        if (folders.none { f.parentFile == it.canonicalFile } || !f.isFile) return false
+        val time = f.lastModified()
+        val old = f.readBytes()
+        val new = java.io.FileInputStream(from.fileDescriptor).readBytes()
+        if (new.isEmpty()) return false
+        return try {
+            f.writeBytes(new)
+            // The gallery sorts by it.
+            f.setLastModified(time)
+            true
+        } catch (_: java.io.IOException) {
+            f.writeBytes(old)
+            false
+        }
+    }
+
     const val READY = 0
     const val END = 1
 
@@ -72,11 +91,11 @@ object ShotShell {
 
     /**
      * Goes down the page that is open, one step each time [more] is called, and joins what it sees
-     * into one long PNG. It never goes up. [tell] gets every new part as a small picture. The answer
-     * is empty when the person stopped or the page ended, else it says why it stopped. Without a
-     * single step it throws.
+     * into one long PNG. It never goes up. [tell] gets every new part as a small picture. The
+     * answer is empty when the person stopped or the page ended, else it says why it stopped.
+     * Without a single step it throws.
      */
-    fun scroll(to: ParcelFileDescriptor, most: Int, tell: IBinder?): String {
+    fun scroll(to: ParcelFileDescriptor, most: Int, tell: IBinder?, bare: Boolean): String {
         stopped = false
         presses.drainPermits()
         presses.release() // The press that started it.
@@ -86,11 +105,15 @@ object ShotShell {
         FileOutputStream(to.fileDescriptor).use { out ->
             val png = PngWriter(out, w)
             val small = Small(w)
-            val stitch =
-                Stitch(w, h) { px, at ->
+            val bars = if (bare) BarShell.spots().filter { it.width() == w } else emptyList()
+            val top = bars.filter { it.top == 0 }.maxOfOrNull { it.bottom } ?: 0
+            val bottom = bars.filter { it.bottom == h }.maxOfOrNull { it.height() } ?: 0
+            val trim =
+                RowTrim(w, top, bottom) { px, at ->
                     png.rgba(px, at)
                     small.row(px, at)
                 }
+            val stitch = Stitch(w, h, trim::add)
             var spare = Stitch.Shot(eye.space(), 0, h)
             var now = Stitch.Shot(eye.first, eye.start, h)
             stitch.begin(now)
@@ -139,7 +162,8 @@ object ShotShell {
                 } finally {
                     Hand.up(x, y)
                 }
-                // The page didn't come along all the way. At its end it stretches, and a busy one is
+                // The page didn't come along all the way. At its end it stretches, and a busy one
+                // is
                 // late. Once it rests, it can be told.
                 var still = 0
                 for (wait in longArrayOf(250, 400, 600, 800, 1000)) {
@@ -156,7 +180,8 @@ object ShotShell {
                         end = true
                         why = "The page turned into another one, so it stopped there."
                     }
-                    // It's only the end when the page didn't move at all. Else one more press tells.
+                    // It's only the end when the page didn't move at all. Else one more press
+                    // tells.
                     still == 2 -> if (steps == before) end = true else left = behind
                     png.rows > h * (most - 1) -> {
                         end = true
@@ -164,7 +189,7 @@ object ShotShell {
                     }
                 }
                 if (end && steps == 0) break
-                tell?.say(if (end) END else READY, small.take(), small.rest(stitch))
+                tell?.say(if (end) END else READY, small.take(), small.rest(stitch, trim, bottom))
             }
             if (steps == 0)
                 throw Refused(
@@ -224,10 +249,12 @@ object ShotShell {
         fun take() = Part(wide, out.size() / (wide * 2), out.toByteArray()).also { out.reset() }
 
         /** What is on the screen but not joined yet. */
-        fun rest(s: Stitch): Part {
+        fun rest(s: Stitch, trim: RowTrim, bottom: Int): Part {
             val o = java.io.ByteArrayOutputStream()
             var i = 0
-            s.waiting { px, at -> if (i++ % every == 0) put(o, px, at) }
+            val end = RowTrim(w, 0, bottom) { px, at -> if (i++ % every == 0) put(o, px, at) }
+            trim.waiting(end::add)
+            s.waiting(end::add)
             return Part(wide, o.size() / (wide * 2), o.toByteArray())
         }
     }
@@ -303,7 +330,10 @@ object ShotShell {
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi")
     private object Hand {
         private val send: ((InputEvent) -> Unit)? =
-            listOf("android.hardware.input.InputManagerGlobal", "android.hardware.input.InputManager")
+            listOf(
+                    "android.hardware.input.InputManagerGlobal",
+                    "android.hardware.input.InputManager",
+                )
                 .firstNotNullOfOrNull { name ->
                     try {
                         val c = Class.forName(name)

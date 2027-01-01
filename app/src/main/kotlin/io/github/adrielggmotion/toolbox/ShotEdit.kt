@@ -1490,6 +1490,12 @@ fun Page.shotTool() {
             else -> io { Shell.run("input keyevent 120") }
         }
     }
+    flag(
+        "Without system UI",
+        "Leaves the status bar and the navigation bar out of your screenshots, long ones too.",
+        "bare",
+        false,
+    )
     knob("The bar stays", "stay", 3, 15, 6, 1) { "$it seconds" }
     flag(
         "Close the phone's own bar",
@@ -1509,6 +1515,6 @@ fun Page.shotTool() {
         "Scrolling can't work in games, maps and video feeds, or in apps that don't allow screenshots. When a page turns into another one, it stops and you keep what it has. Android's own Settings hide the bar."
     )
     how(
-        "Android says when any picture is new, and the shell then looks for a fresh file in the screenshot folders. To go down, it drags the page, takes pictures and joins the rows that match. A long picture is written row by row, so it takes little memory."
+        "Android says when any picture is new, and the shell then looks for a fresh file in the screenshot folders. To go down, it drags the page, takes pictures and joins the rows that match. A long picture is written row by row, so it takes little memory. Without system UI, Android draws the open app alone, and that fills the places where the bars were. Where that can't work, the bars are cut off."
     )
 }

@@ -110,11 +110,35 @@ class ShellService() : Binder() {
                 reply?.writeNoException()
                 reply?.writeInt(if (ok) 1 else 0)
             }
+            BARS -> {
+                val b =
+                    try {
+                        BarShell.look()
+                    } catch (e: Exception) {
+                        android.util.Log.w("AndroidToolbox", "can't find the bars", e)
+                        null
+                    }
+                reply?.writeNoException()
+                reply?.writeInt(if (b != null) 1 else 0)
+                if (b != null && reply != null) b.write(reply)
+            }
+            RESHOT -> {
+                val ok =
+                    data.readFileDescriptor().use { ShotShell.replace(data.readString()!!, it) }
+                reply?.writeNoException()
+                reply?.writeInt(if (ok) 1 else 0)
+            }
             SCROLL -> {
                 val said =
                     try {
                         data.readFileDescriptor().use {
-                            "1" + ShotShell.scroll(it, data.readInt(), data.readStrongBinder())
+                            "1" +
+                                ShotShell.scroll(
+                                    it,
+                                    data.readInt(),
+                                    data.readStrongBinder(),
+                                    data.readInt() == 1,
+                                )
                         }
                     } catch (e: Exception) {
                         android.util.Log.w("AndroidToolbox", "can't scroll", e)
@@ -306,6 +330,8 @@ class ShellService() : Binder() {
         const val SCROLL = 10
         const val STOP = 11
         const val MORE = 12
+        const val BARS = 13
+        const val RESHOT = 14
         const val DESTROY = 16777115 // Fixed by Shizuku.
         private const val MAX_OUT = 700_000 // One binder call carries about 1 MB.
         private const val MAX_ERR = 40_000
