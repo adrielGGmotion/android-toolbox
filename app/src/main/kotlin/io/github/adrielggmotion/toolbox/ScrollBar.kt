@@ -12,11 +12,11 @@ import kotlin.math.abs
 class ScrollBar(private val w: Int, private val h: Int, private val x0: Int) {
     private val wide = w - x0
 
-    /** A part of it, the handle or its rail: from which column to which, and in what color. */
+    /** A part of it, the handle or its rail: from which column to which, and its colors there. */
     private class Part(
         val from: Int,
         val to: Int,
-        val color: Int,
+        val colors: IntArray,
         /** What was behind it in one row, with one pixel more on both sides. */
         val behind: IntArray,
     )
@@ -59,35 +59,24 @@ class ScrollBar(private val w: Int, private val h: Int, private val x0: Int) {
             val c = has[i + mid]
             if (far(c, color) > NEAR) rows = 0
             color = c
-            if (++rows == 6 && parts.size < 4 && parts.none { far(it.color, c) <= NEAR })
-                learn(has, i / wide, not, o / wide, mid, c)
+            // Its ends may be round, so the first rows don't show how wide it is.
+            if (++rows != 12 || parts.size == 4) continue
+            if (parts.any { mid in it.from..it.to && far(it.colors[mid - it.from], c) <= NEAR })
+                continue
+            parts +=
+                Part(
+                    l,
+                    r,
+                    IntArray(r - l + 1) { has[i + l + it] },
+                    IntArray(r - l + 3) { not[o + l - 1 + it] },
+                )
         }
-    }
-
-    /** Its ends may be round, so how wide it is shows halfway down. */
-    private fun learn(has: IntArray, y: Int, not: IntArray, z: Int, mid: Int, c: Int) {
-        fun on(x: Int, y: Int) = far(has[y * wide + x], c) <= NEAR
-        var top = y
-        while (top > 0 && on(mid, top - 1)) top--
-        var end = y
-        while (end < h - 1 && on(mid, end + 1)) end++
-        if (end - top < h / 80) return
-        val half = (top + end) / 2
-        var l = mid
-        while (l > 0 && on(l - 1, half)) l--
-        var r = mid
-        while (r < wide - 1 && on(r + 1, half)) r++
-        if (r - l > w / 24 || l < 2 || r > wide - 2) return
-        parts += Part(l, r, c, IntArray(r - l + 3) { not[z * wide + l - 1 + it] })
     }
 
     /** What no other picture could show without the bar is painted like the rows around it. */
     fun sweep(s: Stitch.Shot) {
-        // Behind the handle is the rail, so that one goes last.
-        for (k in
-            parts.sortedBy { k ->
-                parts.count { far(it.behind[it.behind.size / 2], k.color) <= NEAR }
-            }) {
+        // Behind the handle is the rail, so the rail goes last.
+        for (k in parts.sortedBy { k -> parts.count { over(it, k) } }) {
             var y = 0
             while (y < h) {
                 val top = y
@@ -102,12 +91,17 @@ class ScrollBar(private val w: Int, private val h: Int, private val x0: Int) {
         }
     }
 
+    private fun over(a: Part, b: Part): Boolean {
+        val x = (a.from + a.to) / 2
+        return x in b.from..b.to && far(a.behind[x - a.from + 1], b.colors[x - b.from]) <= NEAR
+    }
+
     private fun has(s: Stitch.Shot, k: Part, y: Int) =
-        (k.from..k.to).all { far(at(s, it, y), k.color) <= NEAR }
+        (k.from..k.to).all { far(at(s, it, y), k.colors[it - k.from]) <= NEAR }
 
     /** Before some of it was painted over. */
     private fun was(s: Stitch.Shot, k: Part, y: Int) =
-        (k.from..k.to).all { far(s.edge[y * wide + it], k.color) <= NEAR }
+        (k.from..k.to).all { far(s.edge[y * wide + it], k.colors[it - k.from]) <= NEAR }
 
     private fun at(s: Stitch.Shot, x: Int, y: Int): Int {
         val i = s.at + (y * w + x0 + x) * 4

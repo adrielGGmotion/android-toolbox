@@ -167,7 +167,7 @@ class Stitch(
         s.sums.copyInto(before)
         val shift = shift(a, s, far, guess)
         if (shift == 0) return Step.SAME
-        if (shift < 0) return if (guess) Step.LOST else Step.UNSURE
+        if (shift < 0) return if (guess && shift != BENT) Step.LOST else Step.UNSURE
         moved = shift
         bar.compare(a, s, shift)
         bar.sweep(a)
@@ -262,6 +262,8 @@ class Stitch(
         val high = if (far > 0) minOf(end - top - tall * 4, far + h / 40) else (end - top) * 3 / 4
         if (high <= low) return -1
         val votes = FloatArray(high + 2)
+        val upper = IntArray(high + 2)
+        val lower = IntArray(high + 2)
         val offs = IntArray(high + 2)
         var stay = 0
         var all = 0
@@ -280,7 +282,8 @@ class Stitch(
                 }
                 return sum
             }
-            if (off(0, much / 4) <= much / 4) {
+            // A page that was stretched a little comes back a little.
+            if ((0..h / 60).any { off(-it, much / 4) <= much / 4 }) {
                 stay++
                 continue
             }
@@ -298,19 +301,38 @@ class Stitch(
             }
             if (at < 0) continue
             if ((low..last).any { abs(it - at) > tall / 2 && offs[it] <= best + spare }) all--
-            else votes[at] += 1f
+            else {
+                votes[at] += 1f
+                (if (y < (top + end - at) / 2) upper else lower)[at]++
+            }
         }
         if (all < 12) return -1
         // One pixel off is the same answer.
         fun near(s: Int) = votes[s] + votes[s - 1] + votes[s + 1]
         val best = (low..high).maxByOrNull { near(it) + votes[it] * .1f } ?: return -1
         val said = near(best)
+        // A page that is stretched went further at its top than at its bottom.
+        val about = maxOf(low, best - h / 30)..minOf(high, best + h / 30)
+        val u = middle(upper, about)
+        val l = middle(lower, about)
+        if (u >= 0 && l >= 0 && abs(u - l) > 2) return BENT
         val second = (low..high).filter { abs(it - best) > 3 }.maxOfOrNull { near(it) } ?: 0f
         val share = said / maxOf(1, all - stay)
         if (far == 0) return if (said >= 8 && share > .3f) best else -1
         if (said >= 8 && (share > .1f && said > second * 1.6f || share > .04f && said > second * 6))
             return best
         return if (stay > 12 && stay > all * .25f) 0 else -1
+    }
+
+    /** The one with as many votes before it as after it. */
+    private fun middle(votes: IntArray, r: IntRange): Int {
+        val all = r.sumOf { votes[it] }
+        if (all < 6) return -1
+        var n = 0
+        return r.first { s ->
+            n += votes[s]
+            n * 2 >= all
+        }
     }
 
     private fun step(l: IntArray, y: Int, c: Int) = l[y * PARTS + c] - l[(y - 2) * PARTS + c]
@@ -406,5 +428,6 @@ class Stitch(
 
     private companion object {
         const val PARTS = 24
+        const val BENT = -2
     }
 }

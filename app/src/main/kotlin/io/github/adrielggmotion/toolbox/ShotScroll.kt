@@ -180,6 +180,11 @@ object ShotShell {
                         end = true
                         why = "The page turned into another one, so it stopped there."
                     }
+                    step == Stitch.Step.UNSURE ->
+                        if (steps == before) {
+                            end = true
+                            why = "It couldn't tell how far the page went, so it stopped there."
+                        } else left = behind
                     // It's only the end when the page didn't move at all. Else one more press
                     // tells.
                     still == 2 -> if (steps == before) end = true else left = behind
