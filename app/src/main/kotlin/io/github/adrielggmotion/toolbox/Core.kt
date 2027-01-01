@@ -3,6 +3,7 @@ package io.github.adrielggmotion.toolbox
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -27,6 +28,11 @@ class App : Application() {
             Countdown.afterCrash()
             Held.resume()
         }
+    }
+
+    override fun onConfigurationChanged(new: Configuration) {
+        super.onConfigurationChanged(new)
+        BlackWhite.lift()
     }
 
     /** The app went out of sight. What can be made again doesn't have to wait in memory. */

@@ -54,6 +54,7 @@ Without Shizuku, Red lamp, Extra dim, Color lens and Pixel dots use a normal ove
 | `Held.kt` | Filters and overlays that stay on |
 | `Outlet.kt` | The main switch and single plugs: off, but still plugged in |
 | `Finger.kt` | The clear spot over the fingerprint reader |
+| `ColorSets.kt`, `BlackWhite.kt` | The colors that Android hands to apps: a check, and the black and white ones |
 | `Care.kt` | Eye breaks and the neck check |
 | `Ledger.kt` | Old values, for going back |
 | `Rescue.kt`, `assets/keys.sh` | The way out on the volume buttons |

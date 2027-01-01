@@ -25,7 +25,8 @@ private val seeds =
         )
         .map { it or (0xFF shl 24) }
 
-fun Page.colorPalette() {
+/** The colors apps get right now. */
+fun Page.paletteStrip() {
     val ids =
         listOf(
             android.R.color.system_accent1_600,
@@ -52,6 +53,10 @@ fun Page.colorPalette() {
             LinearLayout.LayoutParams(0, dp(64), 1f),
         )
     }
+}
+
+fun Page.colorPalette() {
+    paletteStrip()
     named("Start from", View(a).apply { visibility = View.GONE })
     swatches(seeds, { cfg.int("seed", seeds[0]) }) { save("seed", it) }
     chips("Style", Plugs.paletteStyles, { cfg.str("style", "VIBRANT") }) { save("style", it) }

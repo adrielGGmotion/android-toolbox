@@ -303,17 +303,21 @@ object ColorSets {
             RegexOption.IGNORE_CASE,
         )
 
-    fun clear(l: Left): Res {
+    /** Switched off in the name of [tool], which then knows how to put it back. */
+    fun clear(l: Left, tool: String = "sets"): Res {
         var bad = Res.OK
         for ((id, name) in l.parts) {
             fun cmd(on: Boolean) =
                 "cmd overlay ${if (on) "enable" else "disable"} --user $id ${q(name)}"
             Ledger.run(
-                    "sets",
+                    tool,
                     "sets/$id/$name",
                     "${l.app} color layer" + if (id == 0) "" else ", user $id",
                     cmd(false),
-                    listOf(cmd(true)),
+                    // It can be gone by then: a restart drops some layers.
+                    listOf(
+                        "if cmd overlay list --user $id | grep -qF ${q(name)}; then ${cmd(true)}; fi"
+                    ),
                 )
                 .let { if (!it.ok) bad = it }
         }
@@ -345,6 +349,8 @@ object ColorSets {
             .map { it.groupValues[1].toInt() to (it.groupValues[2].toLongOrNull(16)?.toInt() ?: 0) }
             .toList()
             .ifEmpty { listOf(0 to 0) }
+
+    fun profiles() = users().map { it.first }
 
     fun facts(a: Context, l: Look): Facts {
         val out = ArrayList<Pair<String, String>>()

@@ -1,5 +1,5 @@
 bedtime palette grid_on brightness_5 contrast invert_colors speed aspect_ratio text_fields timer coffee mobile_rotate open_in_full monitor lightbulb front_hand
-animation format_paint dark_mode signal_cellular_alt photo_camera swipe blur_on touch_app ac_unit hourglass_bottom translate bolt download picture_in_picture
+animation format_paint filter_b_and_w dark_mode signal_cellular_alt photo_camera swipe blur_on touch_app ac_unit hourglass_bottom translate bolt download picture_in_picture
 key memory cleaning_services sports_esports battery_full battery_alert hotel dns travel_explore wifi flight adb volume_up hearing flashlight_on graphic_eq
 mobile_vibrate tune compare_arrows terminal buttons_alt mobile_code shield search settings star power close check arrow_back chevron_right keyboard_arrow_down
 keyboard_arrow_up info warning add delete refresh play_arrow content_copy history apps home layers lock bluetooth nfc signal_disconnected lte_mobiledata

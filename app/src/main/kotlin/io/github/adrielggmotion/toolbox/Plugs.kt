@@ -93,6 +93,17 @@ class SettingPlug(
     ) = Ledger.run(id, "$id/$key", label, cmd, undo.toList(), untilReboot)
 }
 
+/** Day or night, in the words of `cmd uimode night`. */
+object Night {
+    fun now() =
+        when (app.getSystemService(android.app.UiModeManager::class.java).nightMode) {
+            2 -> "yes"
+            0 -> "auto"
+            3 -> "custom_schedule"
+            else -> "no"
+        }
+}
+
 object Plugs {
     val rotations =
         listOf(
@@ -406,9 +417,24 @@ object Plugs {
                         }
                 },
                 SettingPlug(
+                    BlackWhite.ID,
+                    { c ->
+                        when (c.str("way", "theme")) {
+                            "black" -> "Black"
+                            "white" -> "White"
+                            else -> "Black and white"
+                        }
+                    },
+                ) { c ->
+                    BlackWhite.apply(this, c.str("way", "theme"))
+                },
+                SettingPlug(
                     "palette",
                     { c -> paletteStyles.first { it.first == c.str("style", "VIBRANT") }.second },
                 ) { c ->
+                    // They share a setting. Its real old value is with the one that came first.
+                    if (Ledger.has(BlackWhite.ID))
+                        Ledger.restoreTool(BlackWhite.ID).let { if (!it.ok) return@SettingPlug it }
                     val hex = "%06X".format(c.int("seed", Color.rgb(255, 106, 0)) and 0xFFFFFF)
                     val look =
                         "{\"android.theme.customization.system_palette\":\"$hex\",\"android.theme.customization.accent_color\":\"$hex\"," +
@@ -437,16 +463,12 @@ object Plugs {
                         }
                 },
                 SettingPlug("dark") { _ ->
-                    val night =
-                        app.getSystemService(android.app.UiModeManager::class.java).nightMode
-                    val was =
-                        when (night) {
-                            2 -> "yes"
-                            0 -> "auto"
-                            3 -> "custom_schedule"
-                            else -> "no"
-                        }
-                    run("night", "Dark theme", "cmd uimode night yes", "cmd uimode night $was")
+                    run(
+                        "night",
+                        "Dark theme",
+                        "cmd uimode night yes",
+                        "cmd uimode night ${Night.now()}",
+                    )
                 },
                 SettingPlug("forcedark") { _ ->
                     run(

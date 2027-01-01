@@ -94,6 +94,7 @@ object Shell {
                     Countdown.afterCrash()
                     Held.resume()
                     Rescue.sync()
+                    BlackWhite.lift()
                 }
         }
         Shizuku.addBinderDeadListener {

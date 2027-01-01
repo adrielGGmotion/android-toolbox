@@ -2,7 +2,7 @@
 
 # Android Toolbox
 
-**135 small tools for your phone, in one app.**<br>
+**136 small tools for your phone, in one app.**<br>
 No root. No internet. No ads. No trackers.
 
 <img src="docs/equalizer.png" width="31%" alt="Equalizer, in orange">
@@ -47,7 +47,7 @@ Stuck? Press Volume Up, Up, Down, Up, and everything goes back to how it was.
 
 <br>
 
-## All 135
+## All 136
 
 Open one to see its tools.
 
@@ -85,12 +85,13 @@ Open one to see its tools.
 </details>
 
 <details>
-<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/look-dark.svg"><img src="docs/tools/look.svg" width="95%" align="middle" alt="Look and feel, 14 tools"></picture></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="docs/tools/look-dark.svg"><img src="docs/tools/look.svg" width="95%" align="middle" alt="Look and feel, 15 tools"></picture></summary>
 <br>
 <table>
 <tr><th colspan="4" align="left"><picture><img src="docs/tools/icons/look.svg" width="800" alt=""></picture><br>Colors and theme</th></tr>
-<tr><td width="62"><picture><img src="docs/tools/icons/look-format_paint.svg" width="36" align="middle" alt=""></picture></td><td><b>Color palette</b><br><sub>Pick your own Material You colors</sub></td><td width="62"><picture><img src="docs/tools/icons/look-rule.svg" width="36" align="middle" alt=""></picture></td><td><b>Color check</b><br><sub>See which colors your phone forgot</sub></td></tr>
-<tr><td width="62"><picture><img src="docs/tools/icons/look-dark_mode.svg" width="36" align="middle" alt=""></picture></td><td><b>Dark theme</b><br><sub>One switch, also as a tile</sub></td><td width="62"><picture><img src="docs/tools/icons/look-contrast.svg" width="36" align="middle" alt=""></picture></td><td><b>Dark for every app</b><br><sub>For apps without a dark theme</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/look-format_paint.svg" width="36" align="middle" alt=""></picture></td><td><b>Color palette</b><br><sub>Pick your own Material You colors</sub></td><td width="62"><picture><img src="docs/tools/icons/look-filter_b_and_w.svg" width="36" align="middle" alt=""></picture></td><td><b>Black or white</b><br><sub>Your phone's colors, without the color</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/look-rule.svg" width="36" align="middle" alt=""></picture></td><td><b>Color check</b><br><sub>See which colors your phone forgot</sub></td><td width="62"><picture><img src="docs/tools/icons/look-dark_mode.svg" width="36" align="middle" alt=""></picture></td><td><b>Dark theme</b><br><sub>One switch, also as a tile</sub></td></tr>
+<tr><td width="62"><picture><img src="docs/tools/icons/look-contrast.svg" width="36" align="middle" alt=""></picture></td><td><b>Dark for every app</b><br><sub>For apps without a dark theme</sub></td><td></td><td></td></tr>
 <tr><th colspan="4" align="left"><picture><img src="docs/tools/icons/look.svg" width="800" alt=""></picture><br>Motion and touch</th></tr>
 <tr><td width="62"><picture><img src="docs/tools/icons/look-animation.svg" width="36" align="middle" alt=""></picture></td><td><b>Animation speed</b><br><sub>Quicker, slower or gone</sub></td><td width="62"><picture><img src="docs/tools/icons/look-blur_on.svg" width="36" align="middle" alt=""></picture></td><td><b>No blur</b><br><sub>Less work for the graphics chip</sub></td></tr>
 <tr><td width="62"><picture><img src="docs/tools/icons/look-touch_app.svg" width="36" align="middle" alt=""></picture></td><td><b>Long press</b><br><sub>How long you have to hold</sub></td><td width="62"><picture><img src="docs/tools/icons/look-swipe.svg" width="36" align="middle" alt=""></picture></td><td><b>Back gesture</b><br><sub>Where it starts, for each side</sub></td></tr>
