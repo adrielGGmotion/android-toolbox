@@ -133,6 +133,7 @@ object Held {
         part(setOf("rules")) { Rules.set(isOn("rules")) }
         part(setOf("lock")) { AppLock.set(isOn("lock")) }
         part(setOf("float")) { FloatButton.set(isOn("float")) }
+        part(setOf(Shots.ID)) { Shots.set(isOn(Shots.ID)) }
         part(setOf("sleep")) {
             if (changed != null || !isOn("sleep")) SleepTimer.set(isOn("sleep"))
             Res.OK
@@ -353,6 +354,14 @@ object ScreenLook {
         get() = app.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
 
     @Suppress("DEPRECATION") fun size() = Point().also { screen.getRealSize(it) }
+
+    /** How round the corners of this phone's screen are, in pixels. */
+    fun corner(): Float {
+        val r = screen.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        val id = app.resources.getIdentifier("rounded_corner_radius", "dimen", "android")
+        val said = if (id == 0) 0 else app.resources.getDimensionPixelSize(id)
+        return maxOf(r, said).let { if (it > 0) it.toFloat() else dpf(16) }
+    }
 
     /** How each tool that is on works right now. */
     @Volatile

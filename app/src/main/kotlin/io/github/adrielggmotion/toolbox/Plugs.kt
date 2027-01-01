@@ -205,6 +205,7 @@ object Plugs {
                     Sheets.crosses.first { it.first == c.str("kind", "gap") }.second
                 },
                 HeldPlug("guide"),
+                HeldPlug(Shots.ID),
                 SettingPlug("hdr") { _ ->
                     val was =
                         Regex("\\[([\\d, ]*)]")

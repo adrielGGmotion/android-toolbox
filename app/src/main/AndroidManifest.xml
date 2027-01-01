@@ -47,6 +47,7 @@
         <activity android:name=".PickAppActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden" android:windowSoftInputMode="adjustResize"/>
         <!-- Only the shell may open this one from outside: the color picker needs it over other apps. -->
         <activity android:name=".LabActivity" android:exported="true" android:permission="android.permission.DUMP" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden" android:excludeFromRecents="true"/>
+        <activity android:name=".ShotActivity" android:theme="@style/App.Shot" android:launchMode="singleTop" android:taskAffinity="" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|fontScale|uiMode|layoutDirection"/>
         <activity android:name=".CountdownActivity" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|fontScale|uiMode|layoutDirection" android:excludeFromRecents="true"/>
         <!-- Comes on top of a locked app. Only this app and the shell may open it, and alone it does nothing. -->
         <activity android:name=".LockActivity" android:exported="true" android:permission="android.permission.DUMP" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden" android:theme="@style/App.Lock"/>
@@ -121,6 +122,9 @@
         <receiver android:name=".BootReceiver" android:enabled="false" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
         </receiver>
+
+        <!-- Hands a screenshot to the app you share it with, and to no other. -->
+        <provider android:name=".ShotProvider" android:authorities="${applicationId}.shots" android:exported="false" android:grantUriPermissions="true"/>
 
         <!-- Shizuku hands over its connection here. Only the shell may call it. -->
         <provider

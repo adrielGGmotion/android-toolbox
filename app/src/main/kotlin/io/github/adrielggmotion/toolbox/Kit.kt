@@ -89,6 +89,19 @@ class Colors(c: Context) {
     val onSecond = pick(android.R.color.system_accent2_900, android.R.color.system_accent2_100)
     val third = pick(android.R.color.system_accent3_200, android.R.color.system_accent3_600)
     val onThird = pick(android.R.color.system_accent3_900, android.R.color.system_accent3_50)
+
+    /**
+     * Material's surface container, which Android 14 and newer have by name. In the dark it's one step
+     * lighter, because a shadow doesn't show there.
+     */
+    val surface =
+        if (android.os.Build.VERSION.SDK_INT >= 34)
+            pick(
+                android.R.color.system_surface_container_light,
+                android.R.color.system_surface_container_high_dark,
+            )
+        else if (dark) mix(get(android.R.color.system_neutral1_900), get(android.R.color.system_neutral1_800), .8f)
+        else mix(get(android.R.color.system_neutral1_50), get(android.R.color.system_neutral1_100), .4f)
     val warn = if (dark) Color.rgb(255, 180, 171) else Color.rgb(186, 26, 26)
     val warnBox = if (dark) Color.rgb(92, 25, 22) else Color.rgb(255, 218, 214)
     val onWarnBox = if (dark) Color.rgb(255, 218, 214) else Color.rgb(65, 0, 2)

@@ -34,6 +34,11 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowAnimationStyle">@null</item>
     </style>
+    <!-- It opens on its own plain background, and the screenshot grows out of the bar on it. -->
+    <style name="App.Shot">
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/page</item>
+    </style>
     <style name="App.Lock">
         <item name="android:windowAnimationStyle">@null</item>
         <item name="android:windowDisablePreview">true</item>
@@ -51,5 +56,6 @@
     </style>
     <!-- With a name, Android keeps the place in the list when new colors build the page again. -->
     <item type="id" name="scroll"/>
+    <color name="page">@android:color/system_neutral1_10</color>
     <color name="tape">#FFC21A</color>
 </resources>
