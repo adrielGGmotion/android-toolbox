@@ -1,8 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateY="3"><path android:fillColor="#D99800" android:pathData="M22.2,51.4 L33.6,33.6 Q36.4,29.4 41.2,29.4 H66.8 Q71.6,29.4 74.4,33.6 L85.8,51.4 Q87.4,54 85.8,56.6 L74.4,74.4 Q71.6,78.6 66.8,78.6 H41.2 Q36.4,78.6 33.6,74.4 L22.2,56.6 Q20.6,54 22.2,51.4 Z"/></group>
-    <path android:fillColor="#FFF8E6" android:pathData="M22.2,51.4 L33.6,33.6 Q36.4,29.4 41.2,29.4 H66.8 Q71.6,29.4 74.4,33.6 L85.8,51.4 Q87.4,54 85.8,56.6 L74.4,74.4 Q71.6,78.6 66.8,78.6 H41.2 Q36.4,78.6 33.6,74.4 L22.2,56.6 Q20.6,54 22.2,51.4 Z"/>
-    <path android:fillColor="#EADFC4" android:pathData="M29.2,52 L38,38 Q40.2,34.8 43.6,34.8 H64.4 Q67.8,34.8 70,38 L78.8,52 Q80,54 78.8,56 L70,70 Q67.8,73.2 64.4,73.2 H43.6 Q40.2,73.2 38,70 L29.2,56 Q28,54 29.2,52 Z"/>
-    <path android:fillColor="#211B12" android:pathData="M43,46.2 a5,5 0 1,0 0.01,0 Z M65,46.2 a5,5 0 1,0 0.01,0 Z M54,55 a5,5 0 1,0 0.01,0 Z"/>
+    <group android:translateY="3"><path android:fillColor="#D99800" android:pathData="M22.2,51.1 L33.6,31.2 Q36.4,26.4 41.2,26.4 H66.8 Q71.6,26.4 74.4,31.2 L85.8,51.1 Q87.4,54 85.8,56.9 L74.4,76.8 Q71.6,81.6 66.8,81.6 H41.2 Q36.4,81.6 33.6,76.8 L22.2,56.9 Q20.6,54 22.2,51.1 Z"/></group>
+    <path android:fillColor="#FFF8E6" android:pathData="M22.2,51.1 L33.6,31.2 Q36.4,26.4 41.2,26.4 H66.8 Q71.6,26.4 74.4,31.2 L85.8,51.1 Q87.4,54 85.8,56.9 L74.4,76.8 Q71.6,81.6 66.8,81.6 H41.2 Q36.4,81.6 33.6,76.8 L22.2,56.9 Q20.6,54 22.2,51.1 Z"/>
+    <path android:fillColor="#EADFC4" android:pathData="M29.2,51.8 L38,36.1 Q40.2,32.5 43.6,32.5 H64.4 Q67.8,32.5 70,36.1 L78.8,51.8 Q80,54 78.8,56.2 L70,71.9 Q67.8,75.5 64.4,75.5 H43.6 Q40.2,75.5 38,71.9 L29.2,56.2 Q28,54 29.2,51.8 Z"/>
+    <path android:fillColor="#211B12" android:pathData="M43,45.9 a5,5 0 1,0 0.01,0 Z M65,45.9 a5,5 0 1,0 0.01,0 Z M54,55.7 a5,5 0 1,0 0.01,0 Z"/>
     <group android:rotation="-38" android:pivotX="75" android:pivotY="71">
         <path android:fillColor="#33000000" android:pathData="M56,66.5 H94 V79.5 H56 Z"/>
         <path android:fillColor="#211B12" android:pathData="M55,64 l1.6,1.7 -1.6,1.7 1.6,1.7 -1.6,1.7 1.6,1.7 -1.6,1.7 1.6,1.8 H93.4 l1.6,-1.7 -1.6,-1.7 1.6,-1.7 -1.6,-1.7 1.6,-1.7 -1.6,-1.7 1.6,-1.8 Z"/>
