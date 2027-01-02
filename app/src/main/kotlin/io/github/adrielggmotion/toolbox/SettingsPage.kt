@@ -205,12 +205,7 @@ class SettingsPage(private val a: Screen) {
                 Sys.canWriteSystem,
                 "Give",
             ) {
-                a.open(
-                    Intent(
-                        Settings.ACTION_MANAGE_WRITE_SETTINGS,
-                        Uri.parse("package:${a.packageName}"),
-                    )
-                )
+                a.openWriteAccess()
             },
         )
         val draw =

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Point
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -511,8 +512,36 @@ fun Page.keepAwake() {
     }
     flag("Let it dim", "Stays on, but darker.", "dim", false)
     flag("Only while charging", "Turns itself off when you unplug.", "plug", false)
+    val weak = a.column {
+        background = round(c.card, 24)
+        setPadding(dp(20), dp(18), dp(20), dp(20))
+        addView(a.text("Screen still turns off?", 17, 700))
+        wide(
+            a.text(
+                "Some phones don't listen to an app in the background. With this access it also sets a longer screen timeout, and puts yours back after.",
+                15,
+                400,
+                c.soft,
+            ),
+            4,
+        )
+        wide(
+            a.button("Allow changing the timeout", R.drawable.ic_settings) { a.openWriteAccess() },
+            14,
+        )
+    }
+    add(weak, 16)
+    var strong = Awake.strong
+    live {
+        weak.visibility = if (Awake.strong) View.GONE else View.VISIBLE
+        // Just back from Android's settings with the access: use it at once.
+        if (Awake.strong && !strong) io { Held.refresh("awake") }
+        strong = Awake.strong
+    }
     note("Works well as a tile: one tap for the recipe, one tap when dinner is ready.")
-    how("The app holds a screen wake lock, the same thing video players use.")
+    how(
+        "The app holds a screen wake lock. Where it may, it also keeps a window of one dot on the screen, the same way video players do it, and sets a longer screen timeout until it is off again."
+    )
 }
 
 fun Page.forceRotation() {

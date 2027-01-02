@@ -458,6 +458,14 @@ abstract class Screen : Activity() {
             say(fail)
         }
 
+    fun openWriteAccess() =
+        open(
+            Intent(
+                Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                android.net.Uri.parse("package:$packageName"),
+            )
+        )
+
     fun openOverlayAccess() =
         open(
             Intent(
