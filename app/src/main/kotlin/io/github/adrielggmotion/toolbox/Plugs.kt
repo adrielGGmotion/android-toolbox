@@ -2,6 +2,7 @@ package io.github.adrielggmotion.toolbox
 
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.os.Build
 
 /** A tool with an on and off. Everything here runs on the io thread, except [isOn] and [status]. */
 abstract class Plug(val id: String) {
@@ -240,7 +241,7 @@ object Plugs {
                         r = r.then {
                             put("High contrast text", Sys.SECURE, "high_text_contrast_enabled", "1")
                         }
-                    if (c.flag("bold", true))
+                    if (c.flag("bold", true) && Build.VERSION.SDK_INT >= 31)
                         r = r.then { put("Bold text", Sys.SECURE, "font_weight_adjustment", "300") }
                     if (c.flag("calm", false))
                         r =

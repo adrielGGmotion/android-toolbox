@@ -1,5 +1,7 @@
 package io.github.adrielggmotion.toolbox
 
+import android.os.Build
+
 enum class Group(val title: String, val icon: Int) {
     SCREEN("Screen", R.drawable.ic_monitor),
     LOOK("Look and feel", R.drawable.ic_palette),
@@ -103,8 +105,10 @@ object Toolbox {
             Shelf(Group.TINKER, "This phone", "facts codecs"),
         )
 
-    /** Tools that aren't checked yet stay out of sight. */
-    private val waiting: Set<String> = emptySet()
+    /** What Android 11 can't do stays out of sight there. All of it came with Android 12 or later. */
+    private val missing: Set<String> =
+        if (Build.VERSION.SDK_INT >= 31) emptySet()
+        else setOf("palette", "sets", "blur", "hdr", "lang", "game", "links", "fire", "place")
 
     private val everything: List<Tool> =
         listOf(
@@ -1473,7 +1477,7 @@ object Toolbox {
             ),
         )
 
-    val tools: List<Tool> = everything.filter { it.id !in waiting }
+    val tools: List<Tool> = everything.filter { it.id !in missing }
     /** What the home screen shows until something is starred. */
     val first = listOf("red", "dots", "hz")
     private val byId = tools.associateBy { it.id }

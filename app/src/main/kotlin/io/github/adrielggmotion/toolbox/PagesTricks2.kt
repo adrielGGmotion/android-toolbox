@@ -561,7 +561,8 @@ fun Page.phoneFacts() {
     fact(
         one,
         "Chip",
-        listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
+        (if (Build.VERSION.SDK_INT >= 31) listOf(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
+            else emptyList())
             .filter { it != Build.UNKNOWN }
             .joinToString(" ")
             .ifEmpty { Build.HARDWARE },

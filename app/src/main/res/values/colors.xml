@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 11 makes no colors from the wallpaper, so it gets these. Android 12 and newer: values-v31. -->
+    <color name="accent1_0">#FFFFFF</color>
+    <color name="accent1_100">#FFDF9E</color>
+    <color name="accent1_200">#E9C16C</color>
+    <color name="accent1_500">#937225</color>
+    <color name="accent1_600">#775A0B</color>
+    <color name="accent1_700">#5B4300</color>
+    <color name="accent1_800">#3F2E00</color>
+    <color name="accent1_900">#261A00</color>
+    <color name="accent2_100">#F5E0BB</color>
+    <color name="accent2_200">#D8C4A0</color>
+    <color name="accent2_600">#6B5D3F</color>
+    <color name="accent2_700">#52452A</color>
+    <color name="accent2_900">#241A04</color>
+    <color name="accent3_10">#F6FFF0</color>
+    <color name="accent3_100">#CCEBC4</color>
+    <color name="accent3_200">#B0CFA9</color>
+    <color name="accent3_50">#DAFAD2</color>
+    <color name="accent3_600">#4A6547</color>
+    <color name="accent3_900">#072109</color>
+    <color name="neutral1_10">#FFFBF4</color>
+    <color name="neutral1_100">#EBE1D4</color>
+    <color name="neutral1_50">#F9EFE2</color>
+    <color name="neutral1_700">#4C463C</color>
+    <color name="neutral1_800">#353027</color>
+    <color name="neutral1_900">#1F1B13</color>
+    <color name="neutral2_200">#D0C5B4</color>
+    <color name="neutral2_700">#4D4639</color>
+</resources>

@@ -43,10 +43,10 @@ fun Page.exactBrightness() {
 
 fun Page.easyReading() {
     flag("High contrast text", "A dark or light edge around every letter.", "contrast", true)
-    flag("Bold text", null, "bold", true)
+    if (android.os.Build.VERSION.SDK_INT >= 31) flag("Bold text", null, "bold", true)
     flag("Less movement", "Screens change without sliding around.", "calm", false)
     flag("More time", "Messages that disappear by themselves stay for 30 seconds.", "slow", false)
-    note("Not every app follows bold text.")
+    if (android.os.Build.VERSION.SDK_INT >= 31) note("Not every app follows bold text.")
     how(
         "Accessibility settings, together in one switch.",
         "settings put secure high_text_contrast_enabled 1",

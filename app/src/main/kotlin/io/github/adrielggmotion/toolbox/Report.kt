@@ -275,6 +275,7 @@ fun Page.filterCheck() {
 }
 
 fun Page.cleanFilters() {
+    if (!ScreenLook.mayHide) return
     toggle(
         "Keep filters out of screenshots",
         "Uses a live copy of the screen, which costs a little battery. Not every phone shows it, so you look first.",

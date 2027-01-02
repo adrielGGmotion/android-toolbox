@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.adrielggmotion.toolbox"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
         // Keep in step with tools/build.sh.
         versionCode = nightly?.toInt() ?: 22
