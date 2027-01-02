@@ -9,12 +9,15 @@ set -e
 cd "$(dirname "$0")/.."
 TC=${TC:?set TC to that folder}; ID=io.github.adrielggmotion.toolbox; O=build/offline; VER=1.0.1; CODE=22
 unset JAVA_TOOL_OPTIONS
-rm -rf $O/gen $O/dex $O/res.zip; mkdir -p $O/gen $O/dex
-sed "s/\${applicationId}/$ID/g; s/<manifest /<manifest package=\"$ID\" /" app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
+# NIGHTLY=5 makes the same as ./gradlew assembleRelease -Pnightly=5.
+MORE=; if [ -n "$NIGHTLY" ]; then ID=$ID.nightly; CODE=$NIGHTLY; VER=$VER-nightly.$NIGHTLY; MORE="-R $O/more.zip --auto-add-overlay --rename-manifest-package $ID"; fi
+rm -rf $O/gen $O/dex $O/res.zip $O/more.zip; mkdir -p $O/gen $O/dex
+sed "s/\${applicationId}/$ID/g; s/<manifest /<manifest package=\"io.github.adrielggmotion.toolbox\" /" app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
 TESTS=; if [ -n "$TEST" ]; then TESTS="tools/selftest/SelfTest.kt tools/selftest/FilterTest.kt tools/selftest/Poke.kt tools/selftest/Snap.kt"; VER=$VER-test
   sed -i 's|</application>|<activity android:name=".SelfTest" android:exported="true"/><activity android:name=".FilterTest" android:exported="true"/><activity android:name=".Snap" android:exported="true"/><receiver android:name=".Poke" android:exported="true"/></application>|; s|android:exported="false"|android:exported="true"|; s|".ToolActivity"|".ToolActivity" android:exported="true"|' $O/AndroidManifest.xml; fi
 aapt2 compile --dir app/src/main/res -o $O/res.zip
-aapt2 link -I $TC/res14.jar --manifest $O/AndroidManifest.xml -A app/src/main/assets --java $O/gen --proguard $O/aapt.pro \
+aapt2 compile --dir app/src/nightly/res -o $O/more.zip
+aapt2 link $MORE -I $TC/res14.jar --manifest $O/AndroidManifest.xml -A app/src/main/assets --java $O/gen --proguard $O/aapt.pro \
   --min-sdk-version 30 --target-sdk-version 36 --version-code $CODE --version-name $VER -o $O/base.apk $O/res.zip
 CP=$TC/shizuku-api.jar:$TC/shizuku-provider.jar:$TC/shizuku-shared.jar:$TC/shizuku-aidl.jar
 SRC="$(find app/src/main/kotlin -name '*.kt' | sort) $TESTS"
