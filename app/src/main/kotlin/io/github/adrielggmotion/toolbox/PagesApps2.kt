@@ -962,7 +962,7 @@ fun Page.dataEaters() {
     }
     pickThen("net", "mobile", listOf("mobile" to "Mobile data", "wifi" to "Wi-Fi")) { load() }
     pickThen("range", "month", ranges) { load() }
-    note("App firewall can take the greedy ones offline.")
+    if (Toolbox.of("fire") != null) note("App firewall can take the greedy ones offline.")
 }
 
 private fun Page.pickThen(

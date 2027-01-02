@@ -94,7 +94,7 @@ jobs:
             echo
             echo "### Not in the normal app yet"
             echo
-            git log --no-merges --reverse --format='- %s' origin/main..HEAD
+            git log --no-merges --reverse --format='- %s' origin/main..HEAD -- app/src
           } > notes.md
           cat notes.md
 
