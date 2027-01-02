@@ -7,9 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Shader
 import android.hardware.HardwareBuffer
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.view.Display
 import android.view.SurfaceControl
 import java.nio.ByteBuffer
@@ -45,7 +48,7 @@ class ScreenEngine {
     private val dots = PictureLayer(LAYER, 2)
     private val sheet = PictureLayer(LAYER_SHEET, 1)
     private val light = PictureLayer(LAYER_LIGHT, 6)
-    private val rim = PictureLayer(LAYER_HOLE, 5)
+    private val corners = Corners()
     /** The spot over the reader where nothing of ours may be: x, y and radius in pixels. */
     private var gap: FloatArray? = null
     private var last: Bundle? = null
@@ -234,7 +237,7 @@ class ScreenEngine {
                             used === copy && s.getBoolean(CLEAN_FILTERS),
                         )
                         if (lent) area.rest(true)
-                        showRim(s.getBoolean(CLEAN_FILTERS))
+                        log += "corners: ${corners.show()}"
                     }
             if (failed != null) {
                 way = PAUSE
@@ -242,7 +245,7 @@ class ScreenEngine {
             }
         }
         if (way != HOLE || used == null) {
-            attempt(log, "rim") { rim.hide() }
+            attempt(log, "corners") { corners.hide() }
             attempt(log, "close") { if (used === copy) copy.close() }
             unlend()
         }
@@ -332,46 +335,157 @@ class ScreenEngine {
         return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
     }
 
-    /** The copies leave a square. A dark ring makes it round. */
-    private fun showRim(clean: Boolean) {
-        val (x, y, r) = gap!!
-        val out = r * RIM
-        val side = (out * 2).toInt() + 2
-        rim.show(
-            "${gap!!.toList()}",
-            side,
-            side,
-            clean,
-            (x - side / 2f).toInt(),
-            (y - side / 2f).toInt(),
-        ) { g ->
-            val wide = out - r
-            g.drawCircle(
-                side / 2f,
-                side / 2f,
-                r + wide / 2,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = wide
-                    color = Color.BLACK
-                },
-            )
+    /**
+     * The copies leave a square, and no copy can be cut to the shape of its corners. So they are
+     * filled with small pictures of what is there, which get their colors from the filter's own
+     * layer. They are taken again a few times a second, for as long as the spot is there.
+     */
+    private inner class Corners {
+        private var layer: SurfaceControl? = null
+        private var on: SurfaceControl? = null
+        private var seen: IntArray? = null
+        private val hand by lazy { Handler(HandlerThread("corners").apply { start() }.looper) }
+        private val again =
+            object : Runnable {
+                override fun run() {
+                    synchronized(this@ScreenEngine) {
+                        if (gap == null || copy.root == null) return
+                        try {
+                            if (lit()) fill()
+                        } catch (_: Exception) {
+                            return // The corners stay as they are.
+                        }
+                        next()
+                    }
+                }
+            }
+
+        private fun next(wait: Long = if (quick) calm else 900) {
+            hand.removeCallbacks(again)
+            hand.postDelayed(again, wait)
+        }
+
+        private var quick = true
+        /** A screen that stands still is looked at less often. */
+        private var calm = 120L
+
+        /** What happened, for the report. Without pictures the spot is a square. */
+        fun show(): String {
+            // Else the next picture would hold this one.
+            if (!api.skips) return "can't stay out of pictures"
+            return try {
+                seen = null
+                fill()
+                // The first one can still hold the filter that just left, so soon once more.
+                next(50)
+                if (quick) "quick" else "slow"
+            } catch (e: Exception) {
+                hide()
+                ((e as? java.lang.reflect.InvocationTargetException)?.targetException ?: e)
+                    .toString()
+                    .take(200)
+            }
+        }
+
+        private fun fill() {
+            val root = copy.root ?: return
+            val g = gap ?: return
+            val at = square(g)
+            val now = look(at) ?: throw Refused("No picture of the screen")
+            val px = IntArray(now.width * now.height)
+            now.getPixels(px, 0, now.width, 0, 0, now.width, now.height)
+            if (on === root && px.contentEquals(seen)) {
+                calm = minOf(calm * 2, 480)
+                return now.recycle()
+            }
+            calm = 120
+            val p =
+                Picture(at.width(), at.height()) { c ->
+                    c.drawBitmap(now, null, Rect(0, 0, at.width(), at.height()), null)
+                    c.drawCircle(
+                        g[0] - at.left,
+                        g[1] - at.top,
+                        g[2],
+                        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                            blendMode = android.graphics.BlendMode.CLEAR
+                        },
+                    )
+                }
+            now.recycle()
+            try {
+                val t = SurfaceControl.Transaction()
+                val old = layer
+                val to =
+                    old.takeIf { on === root }
+                        ?: SurfaceControl.Builder()
+                            .setName(LAYER_HOLE)
+                            .setBufferSize(at.width(), at.height())
+                            .setFormat(PixelFormat.RGBA_8888)
+                            .setParent(root)
+                            .build()
+                            .also {
+                                t.setLayer(it, 9).setVisibility(it, true)
+                                api.place(t, it, at.left, at.top)
+                                api.skipShots(t, it, true)
+                                api.trust(t, it)
+                            }
+                api.picture(t, to, p.buffer)
+                if (old != null && old !== to) t.reparent(old, null)
+                t.apply()
+                if (old !== to) old?.release()
+                layer = to
+                on = root
+                seen = px
+            } finally {
+                p.close()
+            }
+        }
+
+        fun hide() {
+            hand.removeCallbacks(again)
+            layer?.let {
+                SurfaceControl.Transaction().reparent(it, null).apply()
+                it.release()
+            }
+            layer = null
+            on = null
+            seen = null
+        }
+
+        /** A picture of a small part of the screen, the quick way where the phone has it. */
+        private fun look(at: Rect): Bitmap? {
+            if (quick)
+                try {
+                    api.look(at)?.let {
+                        return it
+                    }
+                } catch (_: Exception) {}
+            quick = false
+            return Shot.take()?.part(at)
         }
     }
 
-    /** The four sides around the spot. Together they are the screen without it. */
-    private fun around(g: FloatArray): List<android.graphics.Rect> {
+    /** The square that the copies leave around the spot. */
+    private fun square(g: FloatArray): Rect {
         val d = screen()
         val (x, y, r) = g
-        val l = (x - r).toInt().coerceIn(0, d.w)
-        val t = (y - r).toInt().coerceIn(0, d.h)
-        val e = (x + r).toInt().coerceIn(0, d.w)
-        val b = (y + r).toInt().coerceIn(0, d.h)
+        return Rect(
+            (x - r).toInt().coerceIn(0, d.w),
+            (y - r).toInt().coerceIn(0, d.h),
+            (x + r).toInt().coerceIn(0, d.w),
+            (y + r).toInt().coerceIn(0, d.h),
+        )
+    }
+
+    /** The four sides around the spot. Together they are the screen without it. */
+    private fun around(g: FloatArray): List<Rect> {
+        val d = screen()
+        val q = square(g)
         return listOf(
-                android.graphics.Rect(0, 0, d.w, t),
-                android.graphics.Rect(0, b, d.w, d.h),
-                android.graphics.Rect(0, t, l, b),
-                android.graphics.Rect(e, t, d.w, b),
+                Rect(0, 0, d.w, q.top),
+                Rect(0, q.bottom, d.w, d.h),
+                Rect(0, q.top, q.left, q.bottom),
+                Rect(q.right, q.top, d.w, q.bottom),
             )
             .filter { !it.isEmpty }
     }
@@ -392,7 +506,7 @@ class ScreenEngine {
         used?.stop()
         used = null
         try {
-            rim.hide()
+            corners.hide()
             unlend()
             light.hide()
             dots.hide()
@@ -666,6 +780,9 @@ class ScreenEngine {
 
     private inner class Copy : Way(COPY, true) {
         private var top: SurfaceControl? = null
+        val root
+            get() = top
+
         /** One copy of everything, or one for each side of the spot. */
         private var mirrors: List<SurfaceControl> = emptyList()
         private var shape = ""
@@ -905,8 +1022,6 @@ class ScreenEngine {
             w: Int,
             h: Int,
             clean: Boolean,
-            x: Int = 0,
-            y: Int = 0,
             draw: (Canvas) -> Unit,
         ) {
             if (now.isEmpty()) return hide()
@@ -920,7 +1035,7 @@ class ScreenEngine {
             val picture = Picture(w, h, draw)
             // The screen keeps its own hold on it. Ours would only double what it costs.
             try {
-                put(picture.buffer, now, w, h, clean, x, y)
+                put(picture.buffer, now, w, h, clean)
             } finally {
                 picture.close()
             }
@@ -932,8 +1047,6 @@ class ScreenEngine {
             w: Int,
             h: Int,
             clean: Boolean,
-            x: Int,
-            y: Int,
         ) {
             val old = layer
             var problem: Throwable? = null
@@ -949,7 +1062,6 @@ class ScreenEngine {
                     val t = SurfaceControl.Transaction()
                     api.picture(t, fresh, picture)
                     if (!within) api.stack(t, fresh)
-                    if (x != 0 || y != 0) api.place(t, fresh, x, y)
                     t.setLayer(fresh, if (within) Int.MAX_VALUE - 9 + z else TOP + z)
                         .setVisibility(fresh, true)
                     api.skipShots(t, fresh, clean)
@@ -1125,11 +1237,11 @@ class ScreenEngine {
         }
 
         /** Only what is inside [r] shows. */
-        fun cut(t: SurfaceControl.Transaction, s: SurfaceControl, r: android.graphics.Rect) {
+        fun cut(t: SurfaceControl.Transaction, s: SurfaceControl, r: Rect) {
             try {
                 t.setCrop(s, r)
             } catch (_: NoSuchMethodError) {
-                tx.getMethod("setWindowCrop", sc, android.graphics.Rect::class.java).invoke(t, s, r)
+                tx.getMethod("setWindowCrop", sc, Rect::class.java).invoke(t, s, r)
             }
         }
 
@@ -1145,6 +1257,34 @@ class ScreenEngine {
             try {
                 tx.getMethod("setSkipScreenshot", sc, Boolean::class.java).invoke(t, s, on)
             } catch (_: NoSuchMethodException) {}
+        }
+
+        val skips by lazy { tx.methods.any { it.name == "setSkipScreenshot" } }
+
+        /**
+         * A picture of a part of the screen, straight from the window manager. The names around it
+         * change between versions, so they are read from the method itself.
+         */
+        fun look(at: Rect): Bitmap? {
+            val wm =
+                Class.forName("android.view.WindowManagerGlobal")
+                    .getMethod("getWindowManagerService")
+                    .invoke(null)!!
+            val take = wm.javaClass.methods.first { it.name == "captureDisplay" }
+            val args = take.parameterTypes[1]
+            val builder = Class.forName("${args.name}\$Builder")
+            val b = builder.getConstructor().newInstance()
+            builder.getMethod("setSourceCrop", Rect::class.java).invoke(b, at)
+            val ear = args.declaringClass!!.getMethod("createSyncCaptureListener").invoke(null)!!
+            take.invoke(wm, 0, builder.getMethod("build").invoke(b), ear)
+            val got =
+                ear.javaClass.getMethod("getBuffer").apply { isAccessible = true }.invoke(ear)
+                    ?: return null
+            val hard = got.javaClass.getMethod("asBitmap").invoke(got) as Bitmap? ?: return null
+            return hard.copy(Bitmap.Config.ARGB_8888, false).also {
+                hard.recycle()
+                (got.javaClass.getMethod("getHardwareBuffer").invoke(got) as HardwareBuffer).close()
+            }
         }
 
         fun picture(t: SurfaceControl.Transaction, s: SurfaceControl, b: HardwareBuffer) {
@@ -1202,6 +1342,18 @@ class ScreenEngine {
             }
         }
         private var fixed: FloatArray? = null
+
+        fun part(r: Rect): Bitmap {
+            val o = IntArray(r.width() * r.height())
+            var n = 0
+            for (y in r.top until r.bottom) for (x in r.left until r.right) {
+                val i = at + (y.coerceIn(0, h - 1) * w + x.coerceIn(0, w - 1)) * 4
+                fun c(k: Int) = px.get(i + k).toInt() and 255
+                o[n++] = Color.rgb(c(0), c(1), c(2))
+            }
+            return Bitmap.createBitmap(o, r.width(), r.height(), Bitmap.Config.ARGB_8888)
+        }
+
         private val colors
             get() = fixed ?: spots
 
@@ -1307,8 +1459,6 @@ class ScreenEngine {
         private const val LAYER_COPY = "Toolbox filter"
         private const val TOP = 2_000_000_000
         private val SPOT_USUAL = floatArrayOf(.5f, .9f, .12f)
-        /** How far the ring reaches, so the corners of the square stay under it. */
-        private const val RIM = 1.43f
 
         // What the app asks for
         const val COLOR = "color" // 9 numbers by column, then what to add to red, green and blue
