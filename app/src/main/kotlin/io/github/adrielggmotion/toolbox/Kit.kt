@@ -18,7 +18,10 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.os.Bundle
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
@@ -71,24 +74,24 @@ class Colors(c: Context) {
 
     val bg =
         if (black) Color.BLACK
-        else pick(android.R.color.system_neutral1_10, android.R.color.system_neutral1_900)
+        else pick(R.color.neutral1_10, R.color.neutral1_900)
     val card =
-        if (dark) mix(bg, get(android.R.color.system_neutral1_800), if (black) .62f else .7f)
-        else get(android.R.color.system_neutral1_50)
+        if (dark) mix(bg, get(R.color.neutral1_800), if (black) .62f else .7f)
+        else get(R.color.neutral1_50)
     val cardHigh =
-        if (dark) mix(bg, get(android.R.color.system_neutral1_700), .75f)
-        else get(android.R.color.system_neutral1_100)
-    val ink = pick(android.R.color.system_neutral1_900, android.R.color.system_neutral1_50)
-    val soft = pick(android.R.color.system_neutral2_700, android.R.color.system_neutral2_200)
-    val line = pick(android.R.color.system_neutral2_200, android.R.color.system_neutral2_700)
-    val main = pick(android.R.color.system_accent1_600, android.R.color.system_accent1_200)
-    val onMain = pick(android.R.color.system_accent1_0, android.R.color.system_accent1_800)
-    val on = pick(android.R.color.system_accent1_100, android.R.color.system_accent1_700)
-    val onOn = pick(android.R.color.system_accent1_900, android.R.color.system_accent1_100)
-    val second = pick(android.R.color.system_accent2_100, android.R.color.system_accent2_700)
-    val onSecond = pick(android.R.color.system_accent2_900, android.R.color.system_accent2_100)
-    val third = pick(android.R.color.system_accent3_200, android.R.color.system_accent3_600)
-    val onThird = pick(android.R.color.system_accent3_900, android.R.color.system_accent3_50)
+        if (dark) mix(bg, get(R.color.neutral1_700), .75f)
+        else get(R.color.neutral1_100)
+    val ink = pick(R.color.neutral1_900, R.color.neutral1_50)
+    val soft = pick(R.color.neutral2_700, R.color.neutral2_200)
+    val line = pick(R.color.neutral2_200, R.color.neutral2_700)
+    val main = pick(R.color.accent1_600, R.color.accent1_200)
+    val onMain = pick(R.color.accent1_0, R.color.accent1_800)
+    val on = pick(R.color.accent1_100, R.color.accent1_700)
+    val onOn = pick(R.color.accent1_900, R.color.accent1_100)
+    val second = pick(R.color.accent2_100, R.color.accent2_700)
+    val onSecond = pick(R.color.accent2_900, R.color.accent2_100)
+    val third = pick(R.color.accent3_200, R.color.accent3_600)
+    val onThird = pick(R.color.accent3_900, R.color.accent3_50)
 
     /**
      * Material's surface container, which Android 14 and newer have by name. In the dark it's one step
@@ -100,8 +103,8 @@ class Colors(c: Context) {
                 android.R.color.system_surface_container_light,
                 android.R.color.system_surface_container_high_dark,
             )
-        else if (dark) mix(get(android.R.color.system_neutral1_900), get(android.R.color.system_neutral1_800), .8f)
-        else mix(get(android.R.color.system_neutral1_50), get(android.R.color.system_neutral1_100), .4f)
+        else if (dark) mix(get(R.color.neutral1_900), get(R.color.neutral1_800), .8f)
+        else mix(get(R.color.neutral1_50), get(R.color.neutral1_100), .4f)
     val warn = if (dark) Color.rgb(255, 180, 171) else Color.rgb(186, 26, 26)
     val warnBox = if (dark) Color.rgb(92, 25, 22) else Color.rgb(255, 218, 214)
     val onWarnBox = if (dark) Color.rgb(255, 218, 214) else Color.rgb(65, 0, 2)
@@ -130,6 +133,11 @@ fun pressable(base: Drawable?, ink: Int, radius: Number): Drawable =
 
 val spring = PathInterpolator(.3f, 1.5f, .4f, 1f)
 val ease = PathInterpolator(.2f, 0f, 0f, 1f)
+
+@Suppress("DEPRECATION")
+fun Context.vibrator(): Vibrator =
+    if (Build.VERSION.SDK_INT >= 31) getSystemService(VibratorManager::class.java).defaultVibrator
+    else getSystemService(Vibrator::class.java)
 
 /** False when the person turned animations off in Android. */
 fun motionAllowed() = ValueAnimator.areAnimatorsEnabled()
@@ -421,6 +429,10 @@ abstract class Screen : Activity() {
         }
         d.setOnKeyListener { _, _, e -> Rescue.key(e) }
         if (!isFinishing) d.show()
+        // Android 11 forgets what a window asked for before it was shown.
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 31 && !c.dark)
+            d.window!!.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         return d
     }
 

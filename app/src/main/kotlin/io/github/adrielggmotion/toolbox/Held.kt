@@ -274,8 +274,11 @@ class HoldService : Service() {
                 )
                 .setContentIntent(open)
                 .setOngoing(true)
-                .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 .addAction(Notification.Action.Builder(null, "Unplug all", off).build())
+                .apply {
+                    if (Build.VERSION.SDK_INT >= 31)
+                        setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+                }
                 .build()
         val type =
             if (Build.VERSION.SDK_INT < 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST
@@ -357,7 +360,10 @@ object ScreenLook {
 
     /** How round the corners of this phone's screen are, in pixels. */
     fun corner(): Float {
-        val r = screen.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+        val r =
+            if (Build.VERSION.SDK_INT < 31) 0
+            else
+                screen.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
         val id = app.resources.getIdentifier("rounded_corner_radius", "dimen", "android")
         val said = if (id == 0) 0 else app.resources.getDimensionPixelSize(id)
         return maxOf(r, said).let { if (it > 0) it.toFloat() else dpf(16) }
@@ -419,10 +425,14 @@ object ScreenLook {
     /** The copy that is being looked at right now, see [Look]. */
     @Volatile var trial: String? = null
 
+    /** Android 11 has no way to keep one layer out of a screenshot. */
+    val mayHide = Build.VERSION.SDK_INT >= 31
+
     /** Only hide what somebody has seen with their own eyes. */
     val hides
         get() =
-            clean &&
+            mayHide &&
+                clean &&
                 (trial != null ||
                     eyes == FROM_AREA ||
                     eyes == DISPLAY && verdict("display") != ScreenEngine.BAD)
@@ -432,7 +442,7 @@ object ScreenLook {
 
     /** The page can offer to keep [id] out of screenshots. */
     fun canHide(id: String) =
-        id in colors && Shell.ready && !hides && eyes != "no" && how[id].let {
+        mayHide && id in colors && Shell.ready && !hides && eyes != "no" && how[id].let {
             it == How.AREA || it == How.COPY
         }
 

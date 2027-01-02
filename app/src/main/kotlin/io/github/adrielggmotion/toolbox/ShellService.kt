@@ -231,10 +231,6 @@ class ShellService() : Binder() {
             wifi.javaClass.methods
                 .filter { it.name == "getPrivilegedConfiguredNetworks" }
                 .maxBy { it.parameterCount }
-        val who =
-            android.content.AttributionSource.Builder(android.os.Process.myUid())
-                .setPackageName("com.android.shell")
-                .build()
         var strings = 0
         val args =
             ask.parameterTypes
@@ -243,7 +239,14 @@ class ShellService() : Binder() {
                         String::class.java -> if (strings++ == 0) "com.android.shell" else null
                         Bundle::class.java ->
                             Bundle().apply {
-                                putParcelable("EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE", who)
+                                putParcelable(
+                                    "EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE",
+                                    android.content.AttributionSource.Builder(
+                                            android.os.Process.myUid()
+                                        )
+                                        .setPackageName("com.android.shell")
+                                        .build(),
+                                )
                             }
                         else -> null
                     }

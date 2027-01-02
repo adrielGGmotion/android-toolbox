@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapRegionDecoder
 import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
@@ -1407,7 +1406,7 @@ object Export {
     private const val PIECE = 512
 
     fun write(from: File, e: Edit, to: FileOutputStream, name: String, cover: Cover) {
-        val r = BitmapRegionDecoder.newInstance(from.path)
+        val r = Shots.pieces(from)
         try {
             val w = e.crop.width()
             val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

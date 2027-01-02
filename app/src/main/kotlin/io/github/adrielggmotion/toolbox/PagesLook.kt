@@ -28,14 +28,14 @@ private val seeds =
 fun Page.colorPalette() {
     val ids =
         listOf(
-            android.R.color.system_accent1_600,
-            android.R.color.system_accent1_200,
-            android.R.color.system_accent2_600,
-            android.R.color.system_accent2_200,
-            android.R.color.system_accent3_600,
-            android.R.color.system_accent3_200,
-            android.R.color.system_neutral1_800,
-            android.R.color.system_neutral1_100,
+            R.color.accent1_600,
+            R.color.accent1_200,
+            R.color.accent2_600,
+            R.color.accent2_200,
+            R.color.accent3_600,
+            R.color.accent3_200,
+            R.color.neutral1_800,
+            R.color.neutral1_100,
         )
     val strip = a.row {
         background = round(Color.TRANSPARENT, 26)

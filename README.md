@@ -13,7 +13,7 @@ No root. No internet. No ads. No trackers.
 
 <a href="https://github.com/adrielGGmotion/android-toolbox/releases/latest"><img src="docs/start/download.svg" width="300" alt="Download"></a>
 
-Android 12 or newer
+Android 11 or newer
 
 <table>
 <tr><td width="76"><picture><img src="docs/start/1.svg" width="48" align="middle" alt="1"></picture></td><td><b>Install the app</b><br>Tap Download, then the file that ends in <code>.apk</code>. If your phone asks, let your browser install apps.</td></tr>

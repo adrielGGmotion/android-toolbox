@@ -15,7 +15,7 @@ TESTS=; if [ -n "$TEST" ]; then TESTS="tools/selftest/SelfTest.kt tools/selftest
   sed -i 's|</application>|<activity android:name=".SelfTest" android:exported="true"/><activity android:name=".FilterTest" android:exported="true"/><activity android:name=".Snap" android:exported="true"/><receiver android:name=".Poke" android:exported="true"/></application>|; s|android:exported="false"|android:exported="true"|; s|".ToolActivity"|".ToolActivity" android:exported="true"|' $O/AndroidManifest.xml; fi
 aapt2 compile --dir app/src/main/res -o $O/res.zip
 aapt2 link -I $TC/res14.jar --manifest $O/AndroidManifest.xml -A app/src/main/assets --java $O/gen --proguard $O/aapt.pro \
-  --min-sdk-version 31 --target-sdk-version 36 --version-code $CODE --version-name $VER -o $O/base.apk $O/res.zip
+  --min-sdk-version 30 --target-sdk-version 36 --version-code $CODE --version-name $VER -o $O/base.apk $O/res.zip
 CP=$TC/shizuku-api.jar:$TC/shizuku-provider.jar:$TC/shizuku-shared.jar:$TC/shizuku-aidl.jar
 SRC="$(find app/src/main/kotlin -name '*.kt' | sort) $TESTS"
 NEW=$(cat $SRC $O/gen/*/*/*/*/R.java | sha1sum | cut -d' ' -f1)
@@ -44,5 +44,5 @@ cp $O/base.apk $O/raw.apk
 (cd $O/dex && zip -q -0 ../raw.apk classes*.dex)
 zipalign -f 4 $O/raw.apk $O/aligned.apk
 [ -f tools/debug.keystore ] || keytool -genkeypair -keystore tools/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Android Debug,O=Android,C=US"
-apksigner sign --ks tools/debug.keystore --ks-pass pass:android --min-sdk-version 31 --out $O/android-toolbox-$VER.apk $O/aligned.apk
+apksigner sign --ks tools/debug.keystore --ks-pass pass:android --min-sdk-version 30 --out $O/android-toolbox-$VER.apk $O/aligned.apk
 ls -la $O/android-toolbox-$VER.apk

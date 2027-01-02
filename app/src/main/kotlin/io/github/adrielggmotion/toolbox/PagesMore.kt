@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.VibrationEffect
-import android.os.VibratorManager
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.LinearLayout
@@ -326,6 +325,8 @@ private class Radio(
 )
 
 fun Page.radioDesk() {
+    // On Android 11 these two only listen to the older command.
+    val old = Build.VERSION.SDK_INT < 31
     fun g(k: String) = android.provider.Settings.Global.getInt(a.contentResolver, k, 0) != 0
     val radios =
         listOf(
@@ -333,7 +334,8 @@ fun Page.radioDesk() {
                 "cmd wifi set-wifi-enabled ${if (it) "enabled" else "disabled"} || svc wifi ${if (it) "enable" else "disable"}"
             },
             Radio("Mobile data", R.drawable.ic_lte_mobiledata, { g("mobile_data") }) {
-                "cmd phone data ${if (it) "enable" else "disable"} || svc data ${if (it) "enable" else "disable"}"
+                "svc data ${if (it) "enable" else "disable"}"
+                    .let { svc -> if (old) svc else "cmd phone ${svc.drop(4)} || $svc" }
             },
             Radio(
                 "Bluetooth",
@@ -344,7 +346,7 @@ fun Page.radioDesk() {
                         ?.isEnabled ?: false
                 },
             ) {
-                "cmd bluetooth_manager ${if (it) "enable" else "disable"}"
+                "${if (old) "svc bluetooth" else "cmd bluetooth_manager"} ${if (it) "enable" else "disable"}"
             },
             Radio(
                 "NFC",
@@ -687,7 +689,7 @@ fun Page.screenLamp() {
 }
 
 fun Page.buzz() {
-    val vib = a.getSystemService(VibratorManager::class.java).defaultVibrator
+    val vib = a.vibrator()
     val taps = ArrayList<Long>()
     var last = 0L
     val label = a.text("Tap a rhythm here", 22, 700).apply { gravity = Gravity.CENTER }

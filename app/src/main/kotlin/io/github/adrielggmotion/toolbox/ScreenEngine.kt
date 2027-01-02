@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Shader
 import android.hardware.HardwareBuffer
+import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.view.SurfaceControl
@@ -1034,7 +1035,9 @@ class ScreenEngine {
             try {
                 tx.getMethod("setTrustedOverlay", sc, Boolean::class.java).invoke(t, s, true)
             } catch (_: NoSuchMethodException) {
-                tx.getMethod("setTrustedOverlay", sc, Int::class.java).invoke(t, s, 2)
+                // Android 11 has neither, and there every layer lets touches through.
+                if (Build.VERSION.SDK_INT >= 31)
+                    tx.getMethod("setTrustedOverlay", sc, Int::class.java).invoke(t, s, 2)
             }
         }
 

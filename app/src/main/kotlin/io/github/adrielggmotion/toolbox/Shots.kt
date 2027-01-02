@@ -10,6 +10,7 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -21,6 +22,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
 import android.os.Binder
+import android.os.Build
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
@@ -249,13 +251,19 @@ object Shots {
         }
     }
 
+    /** Reads a picture piece by piece. */
+    @Suppress("DEPRECATION")
+    fun pieces(f: File): BitmapRegionDecoder =
+        if (Build.VERSION.SDK_INT >= 31) BitmapRegionDecoder.newInstance(f.path)
+        else BitmapRegionDecoder.newInstance(f.path, false)!!
+
     /** Only as many pixels as [w] by [h] needs. A very long picture shows its top. */
     fun thumb(f: File, w: Int, h: Int): Bitmap? {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(f.path, o)
         if (o.outWidth <= 0) return null
         val high = minOf(o.outHeight, o.outWidth * h / w)
-        val r = android.graphics.BitmapRegionDecoder.newInstance(f.path)
+        val r = pieces(f)
         return try {
             r.decodeRegion(
                 android.graphics.Rect(0, 0, o.outWidth, high),

@@ -383,7 +383,7 @@ fun Page.morse() {
             hz = 700f
             level = 0f
         }
-    val vib = a.getSystemService(android.os.VibratorManager::class.java).defaultVibrator
+    val vib = a.vibrator()
     var job = 0
     lateinit var send: android.widget.TextView
     fun signal(on: Boolean) {
