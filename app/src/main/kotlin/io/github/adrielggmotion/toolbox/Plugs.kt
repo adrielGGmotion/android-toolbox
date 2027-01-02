@@ -365,6 +365,8 @@ object Plugs {
                 },
                 SettingPlug("timeout", { c -> Texts.duration(c.int("seconds", 1800)) }) { c ->
                     val s = c.int("seconds", 1800)
+                    // Keep awake uses the same setting. Its old value has to come back first.
+                    if (Ledger.has("awake")) Ledger.restoreTool("awake")
                     put(
                         "Screen timeout",
                         Sys.SYSTEM,

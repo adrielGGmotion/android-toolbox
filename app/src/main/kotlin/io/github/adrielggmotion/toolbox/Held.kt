@@ -101,6 +101,8 @@ object Held {
             Bus.say("The volume buttons turned everything off")
         }
         Outlet.retry()
+        // It doesn't come back after a restart, and then its screen timeout has to go too.
+        if (!isOn("awake")) Ledger.restoreTool("awake")
         if (wanted.isEmpty()) return
         apply(null)
         HoldService.sync()
@@ -152,10 +154,7 @@ object Held {
         part(setOf("place")) { FakePlace.set(isOn("place")) }
         part(setOf("tapper")) { Tapper.set(isOn("tapper")) }
         part(setOf("guide")) { Guide.set(isOn("guide")) }
-        part(setOf("awake")) {
-            Awake.set(isOn("awake"))
-            Res.OK
-        }
+        part(setOf("awake")) { Awake.set(isOn("awake")) }
         part(setOf("rotate")) { Rotation.set(isOn("rotate")) }
         part(setOf("meter")) { Meter.set(isOn("meter")) }
         part(setOf("shield")) { Shield.set(isOn("shield")) }
@@ -1094,12 +1093,20 @@ object Windows {
             .coerceIn(.1f, 1f)
 }
 
+/**
+ * Keeps the screen on, in up to three ways at once. The wake lock needs no permission, but some
+ * phones ignore it when it comes from an app in the background. A window that asks for the screen
+ * counts like a video player, and a longer screen timeout works even when the phone closes this
+ * app.
+ */
 object Awake {
+    private const val ID = "awake"
     private var lock: PowerManager.WakeLock? = null
+    private var view: View? = null
     private var until = 0L
     private val stop = Runnable {
         Work.io {
-            Held.turn("awake", false)
+            Held.turn(ID, false)
             Bus.changed()
         }
     }
@@ -1107,30 +1114,68 @@ object Awake {
     val minutesLeft: Int
         get() = if (until == 0L) 0 else ((until - System.currentTimeMillis()) / 60_000).toInt() + 1
 
+    /** True when the screen timeout can help too. */
+    val strong
+        get() = Sys.canWriteSystem || Shell.ready
+
+    /** Runs on the io thread. */
     @Suppress("DEPRECATION")
-    fun set(on: Boolean) {
+    fun set(on: Boolean): Res {
         Work.main.removeCallbacks(stop)
         lock?.let { if (it.isHeld) it.release() }
         lock = null
         until = 0
-        if (!on) return
-        val c = Cfg("awake")
-        val kind =
-            if (c.flag("dim", false)) PowerManager.SCREEN_DIM_WAKE_LOCK
-            else PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+        val c = Cfg(ID)
+        val dim = c.flag("dim", false)
+        val minutes = c.int("minutes", 30)
+        if (Sys.canDraw || view != null) window(on && !dim && Sys.canDraw)
+        if (!on) return Ledger.restoreTool(ID)
         lock =
             app.getSystemService(PowerManager::class.java)
-                .newWakeLock(kind, "toolbox:awake")
+                .newWakeLock(
+                    if (dim) PowerManager.SCREEN_DIM_WAKE_LOCK
+                    else PowerManager.SCREEN_BRIGHT_WAKE_LOCK,
+                    "toolbox:awake",
+                )
                 .apply {
                     setReferenceCounted(false)
                     acquire()
                 }
-        val minutes = c.int("minutes", 30)
+        if (dim) Ledger.restoreTool(ID) else timeout(if (minutes > 0) minutes else 180)
         if (minutes > 0) {
             until = System.currentTimeMillis() + minutes * 60_000L
             Work.main.postDelayed(stop, minutes * 60_000L)
         }
+        return Res.OK
     }
+
+    /** Never forever, so the screen still goes off some day if the phone closes this app. */
+    private fun timeout(minutes: Int) {
+        if (!strong || Ledger.has("timeout")) return
+        val ms = minutes * 60_000
+        if (Ledger.has(ID) || Sys.int(Sys.SYSTEM, KEY, 0) < ms)
+            Ledger.put(ID, "Screen timeout", Sys.SYSTEM, KEY, ms.toString())
+    }
+
+    private fun window(on: Boolean) = onUi {
+        view?.let { Windows.wm.removeView(it) }
+        view = null
+        if (on)
+            view =
+                View(app).also {
+                    Windows.wm.addView(
+                        it,
+                        Windows.params(1, 1).apply {
+                            flags =
+                                flags or
+                                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                        },
+                    )
+                }
+    }
+
+    private const val KEY = "screen_off_timeout"
 }
 
 /**
