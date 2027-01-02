@@ -85,6 +85,7 @@ jobs:
 
       - name: Write what's new
         run: |
+          normal=$(gh release view --json tagName --jq .tagName)
           {
             echo "The newest build from the \`nightly\` branch, for testing. Things can be broken here."
             echo
@@ -92,9 +93,9 @@ jobs:
             echo "- Only keep tools on in one of the two, or they undo each other."
             echo "- Found something? [Open an issue](https://github.com/$GITHUB_REPOSITORY/issues/new/choose) and add the version: \`$VERSION-nightly.$NUMBER\`."
             echo
-            echo "### Not in the normal app yet"
+            echo "### New since $normal"
             echo
-            git log --no-merges --reverse --format='- %s' origin/main..HEAD -- app/src
+            git log --no-merges --format='- %s' "$normal..HEAD" -- app/src
           } > notes.md
           cat notes.md
 

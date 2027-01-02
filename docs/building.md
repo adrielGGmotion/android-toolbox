@@ -20,7 +20,7 @@ A nightly is an app of its own, `io.github.adrielggmotion.toolbox.nightly`. It i
 ./gradlew assembleRelease -Pnightly=1
 ```
 
-When a fix has proven itself, its own branch goes into `main`. After a release, bring `main` back into `nightly`, so the list of what's new starts over.
+When a fix has proven itself, its own branch goes into `main`. After a release, bring `main` back into `nightly`. The list of what's new starts over by itself, because it counts from the newest release.
 
 ## Releases
 
