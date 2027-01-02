@@ -45,7 +45,9 @@ class ScreenEngine {
     private val dots = PictureLayer(LAYER, 2)
     private val sheet = PictureLayer(LAYER_SHEET, 1)
     private val light = PictureLayer(LAYER_LIGHT, 6)
-    private val hole = Hole()
+    private val rim = PictureLayer(LAYER_HOLE, 5)
+    /** The spot over the reader where nothing of ours may be: x, y and radius in pixels. */
+    private var gap: FloatArray? = null
     private var last: Bundle? = null
     private var reading = false
     private var used: Way? = null
@@ -178,6 +180,7 @@ class ScreenEngine {
         // beside the picture.
         attempt(log, "move copy") { copy.move(if (bent) geometry else null) }
 
+        gap = gapFor(s)
         val dotsFailed = attempt(log, "dots") { showDots(s) }
         val sheetFailed = attempt(log, "sheet") { showSheet(s) }
         if (!s.getString(SHEET).isNullOrEmpty()) answer.putString(SHEETED, sheetFailed ?: "")
@@ -200,34 +203,52 @@ class ScreenEngine {
         return log.joinToString("; ")
     }
 
+    /** Where the filter has to leave the real screen alone right now, if it does. */
+    private fun gapFor(s: Bundle): FloatArray? {
+        if (!reading || s.getString(SPOT) != HOLE || used === matrix) return null
+        val at = s.getFloatArray(SPOT_AT) ?: SPOT_USUAL
+        val d = screen()
+        val (x, y) = d.place(at[0], at[1])
+        return floatArrayOf(x, y, at[2] * d.wide)
+    }
+
     private fun makeRoom(s: Bundle, log: MutableList<String>) {
         val busy = used != null || dots.there || sheet.there || bent
         var way = if (reading && busy) s.getString(SPOT).orEmpty() else ""
         // Root changes the glass itself, so there is nothing clear to show.
         if (way == HOLE && used === matrix) way = PAUSE
-        // A copy of the screen also holds what the area way changed. So for as long as the spot is
-        // there, the filter moves from the area to a live copy, and the area under both is clear.
-        if (way == HOLE && used === area) {
-            val color = s.getFloatArray(COLOR)!!
-            lent = true
-            if (
-                attempt(log, "lend") {
-                    copy.color(color, false)
-                    area.rest(true)
-                } != null
-            )
+        val at = s.getFloatArray(SPOT_AT) ?: SPOT_USUAL
+        gap = null
+        if (way == HOLE) {
+            gap = gapFor(s)
+            // The reader's own picture isn't in every copy of the screen, so a copy on top would
+            // hide it. That's why the spot is really empty: the colors move to copies around it,
+            // and the screen under them goes back to normal.
+            val failed =
+                if (used == null) null
+                else
+                    attempt(log, "hole") {
+                        lent = used === area
+                        copy.color(
+                            s.getFloatArray(COLOR)!!,
+                            used === copy && s.getBoolean(CLEAN_FILTERS),
+                        )
+                        if (lent) area.rest(true)
+                        showRim(s.getBoolean(CLEAN_FILTERS))
+                    }
+            if (failed != null) {
                 way = PAUSE
+                gap = null
+            }
         }
-        val at = s.getFloatArray(SPOT_AT) ?: floatArrayOf(.5f, .9f, .12f)
-        if (
-            way == HOLE &&
-                attempt(log, "hole") { hole.show(at, s.getBoolean(CLEAN_FILTERS)) } != null
-        )
-            way = PAUSE
-        if (way != HOLE) {
-            attempt(log, "hole") { hole.hide() }
+        if (way != HOLE || used == null) {
+            attempt(log, "rim") { rim.hide() }
+            attempt(log, "close") { if (used === copy) copy.close() }
             unlend()
         }
+        // They are drawn again only when the spot came or went.
+        attempt(log, "dots") { showDots(s) }
+        attempt(log, "sheet") { showSheet(s) }
         attempt(log, "light") {
             if (way == LIGHT)
                 screen().let { d ->
@@ -257,7 +278,9 @@ class ScreenEngine {
                 area.move(g)
                 copy.move(g)
             }
-        if (reading) log += "finger: ${way.ifEmpty { "nothing to do" }}${if (lent) ", filter on a live copy" else ""}"
+        if (reading)
+            log +=
+                "finger: ${way.ifEmpty { "nothing to do" }}${if (lent) ", filter on a live copy" else ""}"
     }
 
     /** The live copy holds the filter for the area while the clear spot is there. */
@@ -309,58 +332,48 @@ class ScreenEngine {
         return Glass(n("logicalWidth"), n("logicalHeight"), n("rotation"))
     }
 
-    /** A second copy of the screen above the filter, without its colors, cut to a circle. */
-    private inner class Hole {
-        private var top: SurfaceControl? = null
-        private var mirror: SurfaceControl? = null
-        var fromArea = false
-            private set
-
-        fun show(at: FloatArray, clean: Boolean) {
-            val d = screen()
-            val (x, y) = d.place(at[0], at[1])
-            val r = at[2] * d.wide
-            val t = SurfaceControl.Transaction()
-            if (top == null) {
-                val (sc, area) = copy.fresh()
-                fromArea = area
-                val root = SurfaceControl.Builder().setName(LAYER_HOLE).build()
-                t.reparent(sc, root)
-                api.stack(t, root)
-                t.setLayer(root, TOP + 5).setVisibility(root, true).setVisibility(sc, true)
-                api.trust(t, root)
-                top = root
-                mirror = sc
-            }
-            api.cut(
-                t,
-                top!!,
-                android.graphics.Rect(
-                    (x - r).toInt(),
-                    (y - r).toInt(),
-                    (x + r).toInt(),
-                    (y + r).toInt(),
-                ),
-                r,
+    /** The copies leave a square. A dark ring makes it round. */
+    private fun showRim(clean: Boolean) {
+        val (x, y, r) = gap!!
+        val out = r * RIM
+        val side = (out * 2).toInt() + 2
+        rim.show(
+            "${gap!!.toList()}",
+            side,
+            side,
+            clean,
+            (x - side / 2f).toInt(),
+            (y - side / 2f).toInt(),
+        ) { g ->
+            val wide = out - r
+            g.drawCircle(
+                side / 2f,
+                side / 2f,
+                r + wide / 2,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = wide
+                    color = Color.BLACK
+                },
             )
-            api.skipShots(t, top!!, clean)
-            t.apply()
         }
+    }
 
-        fun hide() {
-            val t = SurfaceControl.Transaction()
-            mirror?.let { t.reparent(it, null) }
-            top?.let { t.reparent(it, null) } ?: return
-            t.apply()
-            mirror?.release()
-            top?.release()
-            mirror = null
-            top = null
-            if (fromArea) {
-                fromArea = false
-                if (used !== area) area.stop()
-            }
-        }
+    /** The four sides around the spot. Together they are the screen without it. */
+    private fun around(g: FloatArray): List<android.graphics.Rect> {
+        val d = screen()
+        val (x, y, r) = g
+        val l = (x - r).toInt().coerceIn(0, d.w)
+        val t = (y - r).toInt().coerceIn(0, d.h)
+        val e = (x + r).toInt().coerceIn(0, d.w)
+        val b = (y + r).toInt().coerceIn(0, d.h)
+        return listOf(
+                android.graphics.Rect(0, 0, d.w, t),
+                android.graphics.Rect(0, b, d.w, d.h),
+                android.graphics.Rect(0, t, l, b),
+                android.graphics.Rect(e, t, d.w, b),
+            )
+            .filter { !it.isEmpty }
     }
 
     /** Null when it worked, else words for the person. The raw reason goes to the log. */
@@ -379,7 +392,7 @@ class ScreenEngine {
         used?.stop()
         used = null
         try {
-            hole.hide()
+            rim.hide()
             unlend()
             light.hide()
             dots.hide()
@@ -644,15 +657,7 @@ class ScreenEngine {
             }
             t.apply()
             resting = false
-            if (
-                bent ||
-                    dots.inside ||
-                    sheet.inside ||
-                    light.inside ||
-                    copy.fromArea ||
-                    hole.fromArea
-            )
-                return
+            if (bent || dots.inside || sheet.inside || light.inside || copy.fromArea) return
             leashes = emptyList()
             organizer?.let(::close)
             organizer = null
@@ -661,7 +666,9 @@ class ScreenEngine {
 
     private inner class Copy : Way(COPY, true) {
         private var top: SurfaceControl? = null
-        private var mirror: SurfaceControl? = null
+        /** One copy of everything, or one for each side of the spot. */
+        private var mirrors: List<SurfaceControl> = emptyList()
+        private var shape = ""
         /** The copy was made from the area's surface, so that one has to stay. */
         var fromArea = false
             private set
@@ -672,16 +679,9 @@ class ScreenEngine {
 
         /**
          * Asks the window manager, and if that says no, copies the surface that the area way
-         * already has.
+         * already has. Says if it was made from the area.
          */
-        private fun take(): SurfaceControl =
-            fresh().let { (sc, area) ->
-                fromArea = area
-                sc
-            }
-
-        /** The copy, and if it was made from the area. */
-        fun fresh(): Pair<SurfaceControl, Boolean> {
+        private fun fresh(): Pair<SurfaceControl, Boolean> {
             val first =
                 try {
                     val wm =
@@ -717,25 +717,65 @@ class ScreenEngine {
             return sc to true
         }
 
+        private var now = IDENTITY
+        private var hide = false
+
         override fun color(m: FloatArray, hideFromShots: Boolean) {
             val t = SurfaceControl.Transaction()
-            if (top == null) {
-                val sc = take()
+            val parts = gap?.let(::around)
+            val old = if (shape != "$parts") top?.let { mirrors + it } else null
+            if (top == null || old != null) {
                 val root = SurfaceControl.Builder().setName(LAYER_COPY).build()
-                t.reparent(sc, root)
+                val made = ArrayList<SurfaceControl>()
+                try {
+                    for (r in parts ?: listOf(null)) {
+                        val (sc, area) = fresh()
+                        fromArea = fromArea || area
+                        made += sc
+                        if (r == null) t.reparent(sc, root)
+                        else {
+                            val side =
+                                SurfaceControl.Builder()
+                                    .setName("$LAYER_COPY side")
+                                    .setParent(root)
+                                    .build()
+                            api.cut(t, side, r)
+                            t.setVisibility(side, true).reparent(sc, side)
+                            made += side
+                        }
+                        t.setVisibility(sc, true)
+                    }
+                } catch (e: Throwable) {
+                    for (x in made + root) {
+                        SurfaceControl.Transaction().reparent(x, null).apply()
+                        x.release()
+                    }
+                    throw e
+                }
                 api.stack(t, root)
-                t.setLayer(root, TOP).setVisibility(root, true).setVisibility(sc, true)
+                t.setLayer(root, TOP).setVisibility(root, true)
                 api.trust(t, root)
+                old?.let { t.reparent(it.last(), null) }
                 top = root
-                mirror = sc
+                mirrors = made
+                shape = "$parts"
+                moved = false
             }
             api.color(t, top!!, m)
             api.skipShots(t, top!!, hideFromShots)
+            now = m
+            hide = hideFromShots
             if (resting) {
                 t.setVisibility(top!!, true)
                 resting = false
             }
             t.apply()
+            old?.forEach { it.release() }
+        }
+
+        /** One piece again. */
+        fun close() {
+            if (top != null && gap == null && shape != "null") color(now, hide)
         }
 
         override fun hidden(on: Boolean) {
@@ -745,7 +785,8 @@ class ScreenEngine {
         private var moved = false
 
         fun move(g: FloatArray?) {
-            val m = mirror ?: return
+            // Around the spot the screen is always straight.
+            val m = mirrors.singleOrNull() ?: return
             if (g == null && !moved) return
             val t = SurfaceControl.Transaction()
             api.move(t, m, g ?: floatArrayOf(1f, 1f, 0f, 0f))
@@ -759,12 +800,13 @@ class ScreenEngine {
             val free = fromArea
             fromArea = false
             val t = SurfaceControl.Transaction()
-            mirror?.let { t.reparent(it, null) }
+            for (m in mirrors) t.reparent(m, null)
             top?.let { t.reparent(it, null) }
             t.apply()
-            mirror?.release()
+            mirrors.forEach { it.release() }
             top?.release()
-            mirror = null
+            mirrors = emptyList()
+            shape = ""
             top = null
             if (free && used !== area) area.stop()
         }
@@ -858,7 +900,15 @@ class ScreenEngine {
         /**
          * [now] names the picture, so the same one isn't drawn twice. Empty takes the layer away.
          */
-        fun show(now: String, w: Int, h: Int, clean: Boolean, draw: (Canvas) -> Unit) {
+        fun show(
+            now: String,
+            w: Int,
+            h: Int,
+            clean: Boolean,
+            x: Int = 0,
+            y: Int = 0,
+            draw: (Canvas) -> Unit,
+        ) {
             if (now.isEmpty()) return hide()
             layer?.let { l ->
                 if (now != key) return@let
@@ -870,13 +920,21 @@ class ScreenEngine {
             val picture = Picture(w, h, draw)
             // The screen keeps its own hold on it. Ours would only double what it costs.
             try {
-                put(picture.buffer, now, w, h, clean)
+                put(picture.buffer, now, w, h, clean, x, y)
             } finally {
                 picture.close()
             }
         }
 
-        private fun put(picture: HardwareBuffer, now: String, w: Int, h: Int, clean: Boolean) {
+        private fun put(
+            picture: HardwareBuffer,
+            now: String,
+            w: Int,
+            h: Int,
+            clean: Boolean,
+            x: Int,
+            y: Int,
+        ) {
             val old = layer
             var problem: Throwable? = null
             for (within in listOf(false, true)) {
@@ -891,6 +949,7 @@ class ScreenEngine {
                     val t = SurfaceControl.Transaction()
                     api.picture(t, fresh, picture)
                     if (!within) api.stack(t, fresh)
+                    if (x != 0 || y != 0) api.place(t, fresh, x, y)
                     t.setLayer(fresh, if (within) Int.MAX_VALUE - 9 + z else TOP + z)
                         .setVisibility(fresh, true)
                     api.skipShots(t, fresh, clean)
@@ -992,12 +1051,13 @@ class ScreenEngine {
         val phase = s.getInt(PHASE)
         val block = s.getInt(BLOCK, 1)
         dots.show(
-            if (pattern == 0) "" else "$pattern/$w/$h/$phase/$block",
+            if (pattern == 0) "" else "$pattern/$w/$h/$phase/$block/${gap?.toList()}",
             w,
             h,
             s.getBoolean(CLEAN_SHOTS),
         ) {
             it.drawPaint(Dots.paint(pattern, phase, block))
+            clearGap(it)
         }
     }
 
@@ -1005,9 +1065,25 @@ class ScreenEngine {
         val spec = s.getString(SHEET).orEmpty()
         val w = s.getInt(SHEET_W)
         val h = s.getInt(SHEET_H)
-        sheet.show(if (spec.isEmpty()) "" else "$spec/$w/$h", w, h, s.getBoolean(SHEET_CLEAN)) {
+        sheet.show(
+            if (spec.isEmpty()) "" else "$spec/$w/$h/${gap?.toList()}",
+            w,
+            h,
+            s.getBoolean(SHEET_CLEAN),
+        ) {
             Sheets.draw(it, w, h, spec, s.getFloat(SHEET_DENSITY, 2f))
+            clearGap(it)
         }
+    }
+
+    private fun clearGap(g: Canvas) {
+        val (x, y, r) = gap ?: return
+        g.drawCircle(
+            x,
+            y,
+            r,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { blendMode = android.graphics.BlendMode.CLEAR },
+        )
     }
 
     /** Every hidden part in one place. A part that is missing only breaks what really needs it. */
@@ -1039,24 +1115,22 @@ class ScreenEngine {
             setPosition.invoke(t, s, g[2], g[3])
         }
 
+        fun place(t: SurfaceControl.Transaction, s: SurfaceControl, x: Int, y: Int) {
+            setPosition.invoke(t, s, x.toFloat(), y.toFloat())
+        }
+
         /** Puts a layer of our own on the phone's screen, beside everything the system draws. */
         fun stack(t: SurfaceControl.Transaction, s: SurfaceControl) {
             tx.getMethod("setLayerStack", sc, Int::class.java).invoke(t, s, 0)
         }
 
-        /** Only what is inside [r] shows, with round corners. */
-        fun cut(
-            t: SurfaceControl.Transaction,
-            s: SurfaceControl,
-            r: android.graphics.Rect,
-            corner: Float,
-        ) {
+        /** Only what is inside [r] shows. */
+        fun cut(t: SurfaceControl.Transaction, s: SurfaceControl, r: android.graphics.Rect) {
             try {
                 t.setCrop(s, r)
             } catch (_: NoSuchMethodError) {
                 tx.getMethod("setWindowCrop", sc, android.graphics.Rect::class.java).invoke(t, s, r)
             }
-            tx.getMethod("setCornerRadius", sc, f).invoke(t, s, corner)
         }
 
         fun trust(t: SurfaceControl.Transaction, s: SurfaceControl) {
@@ -1095,7 +1169,6 @@ class ScreenEngine {
             need("setPosition") { setPosition }
             need("setLayerStack") { tx.getMethod("setLayerStack", sc, Int::class.java) }
             need("setTrustedOverlay") { tx.methods.first { it.name == "setTrustedOverlay" } }
-            need("setCornerRadius") { tx.getMethod("setCornerRadius", sc, f) }
             need("setSkipScreenshot") { tx.getMethod("setSkipScreenshot", sc, Boolean::class.java) }
             need("DisplayAreaOrganizer") { organizer }
             need("registerOrganizer") { organizer.getMethod("registerOrganizer", Int::class.java) }
@@ -1233,6 +1306,9 @@ class ScreenEngine {
         private const val LAYER_HOLE = "Toolbox clear spot"
         private const val LAYER_COPY = "Toolbox filter"
         private const val TOP = 2_000_000_000
+        private val SPOT_USUAL = floatArrayOf(.5f, .9f, .12f)
+        /** How far the ring reaches, so the corners of the square stay under it. */
+        private const val RIM = 1.43f
 
         // What the app asks for
         const val COLOR = "color" // 9 numbers by column, then what to add to red, green and blue
