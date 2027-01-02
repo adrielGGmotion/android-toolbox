@@ -525,7 +525,7 @@ fun Page.fingerSpot() {
         "It works on the lock screen, and when an app asks for your finger. Rests while no filter is on."
     )
     how(
-        "A reader under the screen sees your finger by the light of the pixels. Red or dim light fools it. Android's log says when it starts to look, and Shizuku lets the app read that line. For the clear spot, the filter moves to a live copy of the screen, and a second copy without colors, cut to a circle, goes above it.",
+        "A reader under the screen sees your finger by the light of the pixels. Red or dim light fools it. Android's log says when it starts to look, and Shizuku lets the app read that line. For the clear spot, the filter moves to live copies of the screen around it, so nothing covers the reader's own picture.",
         "logcat -b events | grep input_focus",
     )
 }
