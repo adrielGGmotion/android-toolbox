@@ -1,5 +1,6 @@
 package io.github.adrielggmotion.toolbox
 
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -66,15 +67,24 @@ class ToolTile(private val a: Screen, val tool: Tool, private val kind: Kind) : 
                     number =
                         a.text("", 54, 800, c.main)
                             .apply {
-                                gravity = Gravity.END
+                                gravity = Gravity.END or Gravity.CENTER_VERTICAL
                                 letterSpacing = -.03f
                                 includeFontPadding = false
+                                maxLines = 1
+                                // "120" is wider than "60", and a narrow phone has less room.
+                                setAutoSizeTextTypeUniformWithConfiguration(
+                                    20,
+                                    54,
+                                    1,
+                                    TypedValue.COMPLEX_UNIT_DIP,
+                                )
                             }
                             .also {
                                 addView(
                                     it,
-                                    LayoutParams(FILL, WRAP).apply {
-                                        setMargins(pad, dp(14), dp(18), 0)
+                                    LayoutParams(FILL, dp(64)).apply {
+                                        // Beside the icon, never on top of it.
+                                        setMargins(pad + dp(56) + dp(6), dp(10), dp(16), 0)
                                     },
                                 )
                             }
