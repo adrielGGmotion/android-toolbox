@@ -93,6 +93,7 @@ class ScreenEngine {
             } else {
                 used?.stop()
                 used = null
+                unlend()
                 val unseen = ArrayList<Way>()
                 val tries = ArrayDeque(order.toList())
                 while (tries.isNotEmpty()) {
@@ -202,16 +203,31 @@ class ScreenEngine {
     private fun makeRoom(s: Bundle, log: MutableList<String>) {
         val busy = used != null || dots.there || sheet.there || bent
         var way = if (reading && busy) s.getString(SPOT).orEmpty() else ""
-        // A copy of the screen itself already holds what the area way changed, so there's nothing
-        // clear to show.
-        if (way == HOLE && used != null && used !== copy) way = PAUSE
+        // Root changes the glass itself, so there is nothing clear to show.
+        if (way == HOLE && used === matrix) way = PAUSE
+        // A copy of the screen also holds what the area way changed. So for as long as the spot is
+        // there, the filter moves from the area to a live copy, and the area under both is clear.
+        if (way == HOLE && used === area) {
+            val color = s.getFloatArray(COLOR)!!
+            lent = true
+            if (
+                attempt(log, "lend") {
+                    copy.color(color, false)
+                    area.rest(true)
+                } != null
+            )
+                way = PAUSE
+        }
         val at = s.getFloatArray(SPOT_AT) ?: floatArrayOf(.5f, .9f, .12f)
         if (
             way == HOLE &&
                 attempt(log, "hole") { hole.show(at, s.getBoolean(CLEAN_FILTERS)) } != null
         )
             way = PAUSE
-        if (way != HOLE) attempt(log, "hole") { hole.hide() }
+        if (way != HOLE) {
+            attempt(log, "hole") { hole.hide() }
+            unlend()
+        }
         attempt(log, "light") {
             if (way == LIGHT)
                 screen().let { d ->
@@ -229,7 +245,7 @@ class ScreenEngine {
             else light.hide()
         }
         attempt(log, "pause") {
-            used?.rest(way == PAUSE)
+            used?.rest(way == PAUSE || lent)
             dots.rest(way == PAUSE)
             sheet.rest(way == PAUSE)
         }
@@ -241,7 +257,19 @@ class ScreenEngine {
                 area.move(g)
                 copy.move(g)
             }
-        if (reading) log += "finger: ${way.ifEmpty { "nothing to do" }}"
+        if (reading) log += "finger: ${way.ifEmpty { "nothing to do" }}${if (lent) ", filter on a live copy" else ""}"
+    }
+
+    /** The live copy holds the filter for the area while the clear spot is there. */
+    private var lent = false
+
+    private fun unlend() {
+        if (!lent) return
+        lent = false
+        if (used === copy) return
+        // First the color, then the copy away, so the screen is never bright in between.
+        if (used === area) area.rest(false)
+        copy.stop()
     }
 
     /** The screen as it stands right now. */
@@ -352,6 +380,7 @@ class ScreenEngine {
         used = null
         try {
             hole.hide()
+            unlend()
             light.hide()
             dots.hide()
             sheet.hide()
@@ -737,7 +766,7 @@ class ScreenEngine {
             top?.release()
             mirror = null
             top = null
-            if (free) area.stop()
+            if (free && used !== area) area.stop()
         }
     }
 

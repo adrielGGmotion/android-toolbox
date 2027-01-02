@@ -135,6 +135,10 @@ object Finger {
     var said = ""
         private set
 
+    /** The phone gave no clear spot, and the whole filter waited instead. */
+    val noSpot
+        get() = way == ScreenEngine.HOLE && "finger: ${ScreenEngine.PAUSE}" in said
+
     @Volatile
     var seen = 0
         private set
@@ -377,7 +381,9 @@ fun Page.fingerSpot() {
         line.text =
             when (Finger.way) {
                 ScreenEngine.HOLE ->
-                    "The filter leaves a round window there. You see the normal screen through it."
+                    if (Finger.noSpot)
+                        "This phone gives no clear spot for this filter, so the whole filter waits instead."
+                    else "The filter leaves a round window there. You see the normal screen through it."
                 ScreenEngine.LIGHT ->
                     "A white circle lights your finger. Try this one if the clear spot doesn't read."
                 ScreenEngine.PAUSE ->
@@ -519,7 +525,7 @@ fun Page.fingerSpot() {
         "It works on the lock screen, and when an app asks for your finger. Rests while no filter is on."
     )
     how(
-        "A reader under the screen sees your finger by the light of the pixels. Red or dim light fools it. Android's log says when it starts to look, and Shizuku lets the app read that line. The clear spot is a second live copy of the screen, cut to a circle, above the filter.",
+        "A reader under the screen sees your finger by the light of the pixels. Red or dim light fools it. Android's log says when it starts to look, and Shizuku lets the app read that line. For the clear spot, the filter moves to a live copy of the screen, and a second copy without colors, cut to a circle, goes above it.",
         "logcat -b events | grep input_focus",
     )
 }
