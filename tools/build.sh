@@ -10,9 +10,9 @@ cd "$(dirname "$0")/.."
 TC=${TC:?set TC to that folder}; ID=io.github.adrielggmotion.toolbox; O=build/offline; VER=1.0.1; CODE=22
 unset JAVA_TOOL_OPTIONS
 # NIGHTLY=5 makes the same as ./gradlew assembleRelease -Pnightly=5.
-MORE=; if [ -n "$NIGHTLY" ]; then ID=$ID.nightly; CODE=$NIGHTLY; VER=$VER-nightly.$NIGHTLY; MORE="-R $O/more.zip --auto-add-overlay --rename-manifest-package $ID"; fi
+MORE=; if [ -n "$NIGHTLY" ]; then VER=$VER-nightly.$NIGHTLY; MORE="-R $O/more.zip"; fi
 rm -rf $O/gen $O/dex $O/res.zip $O/more.zip; mkdir -p $O/gen $O/dex
-sed "s/\${applicationId}/$ID/g; s/<manifest /<manifest package=\"io.github.adrielggmotion.toolbox\" /" app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
+sed "s/\${applicationId}/$ID/g; s/<manifest /<manifest package=\"$ID\" /" app/src/main/AndroidManifest.xml > $O/AndroidManifest.xml
 TESTS=; if [ -n "$TEST" ]; then TESTS="tools/selftest/SelfTest.kt tools/selftest/FilterTest.kt tools/selftest/Poke.kt tools/selftest/Snap.kt"; VER=$VER-test
   sed -i 's|</application>|<activity android:name=".SelfTest" android:exported="true"/><activity android:name=".FilterTest" android:exported="true"/><activity android:name=".Snap" android:exported="true"/><receiver android:name=".Poke" android:exported="true"/></application>|; s|android:exported="false"|android:exported="true"|; s|".ToolActivity"|".ToolActivity" android:exported="true"|' $O/AndroidManifest.xml; fi
 aapt2 compile --dir app/src/main/res -o $O/res.zip

@@ -42,7 +42,7 @@ object Acts {
                 sh("cmd statusbar expand-notifications")
             },
             Act("panel", "Open the quick sheet", R.drawable.ic_widgets) {
-                sh("am start -f 0x10000000 -n ${app.packageName}/${ModesSheetActivity::class.java.name}")
+                sh("am start -f 0x10000000 -n ${app.packageName}/.ModesSheetActivity")
             },
             Act("shot", "Clean screenshot", R.drawable.ic_screenshot_monitor) {
                 CleanShot.run(false)

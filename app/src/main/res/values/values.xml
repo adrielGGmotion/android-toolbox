@@ -57,5 +57,11 @@
     <!-- With a name, Android keeps the place in the list when new colors build the page again. -->
     <item type="id" name="scroll"/>
     <color name="page">@color/neutral1_10</color>
+    <!-- The app icon. A nightly has its own, see src/nightly. -->
     <color name="tape">#FFC21A</color>
+    <color name="outlet_side">#D99800</color>
+    <color name="outlet_face">#FFF8E6</color>
+    <color name="outlet_inside">#EADFC4</color>
+    <color name="outlet_dark">#211B12</color>
+    <color name="outlet_shine">#4A4234</color>
 </resources>

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon in blue, so you can see that a nightly is on the phone. -->
 <resources>
-    <string name="app_name">Toolbox Nightly</string>
     <color name="tape">#3B4A8C</color>
+    <color name="outlet_side">#222D66</color>
+    <color name="outlet_face">#EEF1FF</color>
+    <color name="outlet_inside">#C5CFF5</color>
+    <color name="outlet_dark">#151A33</color>
+    <color name="outlet_shine">#3A4373</color>
 </resources>

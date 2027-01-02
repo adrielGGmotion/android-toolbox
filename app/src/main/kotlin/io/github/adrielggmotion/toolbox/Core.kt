@@ -192,6 +192,9 @@ object BuildInfo {
     private val info by lazy { app.packageManager.getPackageInfo(app.packageName, 0) }
     val NAME: String by lazy { info.versionName ?: "?" }
     val CODE: Int by lazy { info.longVersionCode.toInt() }
+
+    /** Changes with every update, also between two nightlies, which share their version code. */
+    val STAMP: Int by lazy { (info.lastUpdateTime / 1000).toInt() }
 }
 
 /** The pages on the web that the app can open. */

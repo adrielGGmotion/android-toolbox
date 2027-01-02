@@ -14,7 +14,7 @@ No signing key is in this repository. Android Studio uses its own test key, and 
 
 New things land in the `nightly` branch first. Each push there that changes the app starts **Nightly** in Actions. It builds the app, signs it with the same key as a release, and puts it in one public pre-release called [nightly-build](https://github.com/adrielGGmotion/android-toolbox/releases/tag/nightly-build), in place of the build before it. A push that only changes words or the website builds nothing.
 
-A nightly is an app of its own, `io.github.adrielggmotion.toolbox.nightly`. It installs next to the normal one, and has its own name, color and settings. Its version code is the number of the build. To make one by hand:
+A nightly is the normal app with a blue icon. It installs over the app and keeps its settings. It has the same version code as the next release, so that release installs over it too. Never give `nightly` a higher `versionCode` than the next release will have. To make one by hand:
 
 ```
 ./gradlew assembleRelease -Pnightly=1

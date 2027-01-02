@@ -64,7 +64,7 @@ object Shell {
         Shizuku.UserServiceArgs(ComponentName(app.packageName, ShellService::class.java.name))
             .daemon(false)
             .processNameSuffix("shell")
-            .version(BuildInfo.CODE)
+            .version(BuildInfo.STAMP)
     }
 
     private val conn =

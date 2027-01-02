@@ -3,8 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// The nightly workflow gives each build a number. A nightly is an app of its own, so it installs next
-// to the normal one and both keep their settings.
+// The nightly workflow gives each build a number. A nightly is the same app with the same version
+// code, so it installs over the normal one, and the next release installs over it.
 val nightly = providers.gradleProperty("nightly").orNull
 
 android {
@@ -16,7 +16,7 @@ android {
         minSdk = 30
         targetSdk = 36
         // Keep in step with tools/build.sh.
-        versionCode = nightly?.toInt() ?: 22
+        versionCode = 22
         versionName = "1.0.1"
     }
 
@@ -55,14 +55,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            if (nightly != null) {
-                applicationIdSuffix = ".nightly"
-                versionNameSuffix = "-nightly.$nightly"
-            }
+            if (nightly != null) versionNameSuffix = "-nightly.$nightly"
         }
     }
 
-    // Another name and another color, so you can tell the two icons apart.
+    // A blue icon, so you can see that a nightly is on the phone.
     if (nightly != null) sourceSets.getByName("release").res.srcDir("src/nightly/res")
 
     compileOptions {

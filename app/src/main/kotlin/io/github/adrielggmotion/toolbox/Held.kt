@@ -463,7 +463,7 @@ object ScreenLook {
             }
 
     private val here
-        get() = "${android.os.Build.FINGERPRINT.hashCode()}/${BuildInfo.CODE}"
+        get() = "${android.os.Build.FINGERPRINT.hashCode()}/${BuildInfo.STAMP}"
 
     fun verdict(way: String): String? =
         home.getString("filter_$way", null)?.takeIf { it.endsWith("@$here") }?.substringBefore('@')

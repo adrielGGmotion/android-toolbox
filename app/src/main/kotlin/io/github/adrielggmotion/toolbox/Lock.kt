@@ -269,7 +269,7 @@ object AppLock : Plug("lock") {
                 if (asking == p && screen?.there != true)
                     Work.slow {
                         Shell.run(
-                            "am start -f 0x10810000 -n ${app.packageName}/${LockActivity::class.java.name} --es app ${q(p)}"
+                            "am start -f 0x10810000 -n ${app.packageName}/.LockActivity --es app ${q(p)}"
                         )
                     }
             },

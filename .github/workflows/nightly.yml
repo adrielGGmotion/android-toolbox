@@ -1,6 +1,6 @@
 # Builds a test version from the nightly branch each time something new lands there, and puts it in
-# one public pre-release that always holds the newest build. It never becomes the "latest" release,
-# and it installs next to the normal app.
+# one public pre-release that always holds the newest build. It never becomes the "latest" release.
+# It's the normal app with a blue icon: it installs over it, and the next release installs over this.
 name: Nightly
 
 on:
@@ -33,6 +33,11 @@ jobs:
         run: |
           if [ "$GITHUB_REF" != refs/heads/nightly ]; then
             echo "::error::Nightlies only come from the nightly branch."; exit 1
+          fi
+          code() { sed -n 's/.*versionCode = \([0-9]*\).*/\1/p'; }
+          here=$(code < app/build.gradle.kts); main=$(git show origin/main:app/build.gradle.kts | code)
+          if [ "$here" -ne "$main" ]; then
+            echo "::error::versionCode is $here here and $main in main. Bring main into nightly first, or one can't install over the other."; exit 1
           fi
           version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -77,7 +82,7 @@ jobs:
           "${tools}apksigner" verify --verbose --print-certs "$APK"
           "${tools}aapt2" dump badging "$APK" > badging.txt
           grep -E "^package:|^application-label:|^(sdk|minSdk|targetSdk)Version:" badging.txt
-          grep -q "^package: name='io.github.adrielggmotion.toolbox.nightly'" badging.txt
+          grep -q "^package: name='io.github.adrielggmotion.toolbox'" badging.txt
           if grep -q "android.permission.INTERNET" badging.txt; then
             echo "::error::The app asks for the internet. It never should."; exit 1
           fi
@@ -89,8 +94,9 @@ jobs:
           {
             echo "The newest build from the \`nightly\` branch, for testing. Things can be broken here."
             echo
-            echo "- It installs next to the normal app, as **Toolbox Nightly**, with its own settings."
-            echo "- Only keep tools on in one of the two, or they undo each other."
+            echo "- It installs over Android Toolbox and keeps your settings. The icon turns blue."
+            echo "- The next release installs over it. To go back to $normal before that, uninstall it first."
+            echo "- Did you have nightly 1 or 2? That was a second app, **Toolbox Nightly**. Turn its tools off and uninstall it."
             echo "- Found something? [Open an issue](https://github.com/$GITHUB_REPOSITORY/issues/new/choose) and add the version: \`$VERSION-nightly.$NUMBER\`."
             echo
             echo "### New since $normal"
@@ -100,12 +106,10 @@ jobs:
           cat notes.md
 
       # The old build goes first, because the tag has to move to the new commit. The tag isn't called
-      # nightly, like the branch: git can't tell the two apart then. The first build still was.
+      # nightly, like the branch: git can't tell the two apart then.
       - name: Publish the nightly
         run: |
-          for old in nightly nightly-build; do
-            gh release delete "$old" --cleanup-tag --yes 2> /dev/null || true
-          done
+          gh release delete nightly-build --cleanup-tag --yes 2> /dev/null || true
           for try in 1 2 3 4 5; do
             git ls-remote --exit-code --tags origin nightly-build > /dev/null || break
             sleep 3
