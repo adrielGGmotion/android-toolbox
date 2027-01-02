@@ -99,13 +99,16 @@ jobs:
           } > notes.md
           cat notes.md
 
-      # The old build goes first, because the tag has to move to the new commit.
+      # The old build goes first, because the tag has to move to the new commit. The tag isn't called
+      # nightly, like the branch: git can't tell the two apart then. The first build still was.
       - name: Publish the nightly
         run: |
-          gh release delete nightly --cleanup-tag --yes 2> /dev/null || true
+          for old in nightly nightly-build; do
+            gh release delete "$old" --cleanup-tag --yes 2> /dev/null || true
+          done
           for try in 1 2 3 4 5; do
-            git ls-remote --exit-code --tags origin nightly > /dev/null || break
+            git ls-remote --exit-code --tags origin nightly-build > /dev/null || break
             sleep 3
           done
-          gh release create nightly "$APK" "$APK.sha256" --prerelease --latest=false --target "$GITHUB_SHA" \
+          gh release create nightly-build "$APK" "$APK.sha256" --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Nightly $NUMBER" --notes-file notes.md
