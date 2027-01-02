@@ -1,0 +1,110 @@
+# Builds a test version from the nightly branch each time something new lands there, and puts it in
+# one public pre-release that always holds the newest build. It never becomes the "latest" release,
+# and it installs next to the normal app.
+name: Nightly
+
+on:
+  push:
+    branches: [nightly]
+    # Words and website only? Then there is nothing new to test.
+    paths-ignore: ["docs/**", "**.md", ".github/ISSUE_TEMPLATE/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Two pushes close together: only the newest one is worth a build.
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  nightly:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Name the build
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/nightly ]; then
+            echo "::error::Nightlies only come from the nightly branch."; exit 1
+          fi
+          version=$(sed -n 's/.*versionName = "\(.*\)"/\1/p' app/build.gradle.kts)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "APK=android-toolbox-nightly-$NUMBER.apk" >> "$GITHUB_ENV"
+
+      - name: Get the signing key
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          for name in SIGNING_KEY SIGNING_STORE_PASSWORD SIGNING_KEY_ALIAS SIGNING_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing. See docs/building.md."; missing=1
+            fi
+          done
+          [ -z "$missing" ] || exit 1
+          base64 -d <<< "$SIGNING_KEY" > "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build and sign
+        env:
+          SIGNING_KEY_FILE: ${{ runner.temp }}/release.keystore
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: ./gradlew assembleRelease -Pnightly="$NUMBER" --stacktrace
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Check the app
+        run: |
+          mv app/build/outputs/apk/release/app-release.apk "$APK"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "${tools}apksigner" verify --verbose --print-certs "$APK"
+          "${tools}aapt2" dump badging "$APK" > badging.txt
+          grep -E "^package:|^application-label:|^(sdk|minSdk|targetSdk)Version:" badging.txt
+          grep -q "^package: name='io.github.adrielggmotion.toolbox.nightly'" badging.txt
+          if grep -q "android.permission.INTERNET" badging.txt; then
+            echo "::error::The app asks for the internet. It never should."; exit 1
+          fi
+          sha256sum "$APK" > "$APK.sha256"
+
+      - name: Write what's new
+        run: |
+          {
+            echo "The newest build from the \`nightly\` branch, for testing. Things can be broken here."
+            echo
+            echo "- It installs next to the normal app, as **Toolbox Nightly**, with its own settings."
+            echo "- Only keep tools on in one of the two, or they undo each other."
+            echo "- Found something? [Open an issue](https://github.com/$GITHUB_REPOSITORY/issues/new/choose) and add the version: \`$VERSION-nightly.$NUMBER\`."
+            echo
+            echo "### Not in the normal app yet"
+            echo
+            git log --no-merges --reverse --format='- %s' origin/main..HEAD
+          } > notes.md
+          cat notes.md
+
+      # The old build goes first, because the tag has to move to the new commit.
+      - name: Publish the nightly
+        run: |
+          gh release delete nightly --cleanup-tag --yes 2> /dev/null || true
+          for try in 1 2 3 4 5; do
+            git ls-remote --exit-code --tags origin nightly > /dev/null || break
+            sleep 3
+          done
+          gh release create nightly "$APK" "$APK.sha256" --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Nightly $NUMBER" --notes-file notes.md

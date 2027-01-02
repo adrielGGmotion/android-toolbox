@@ -31,9 +31,12 @@ import java.util.concurrent.TimeUnit
  */
 object Rescue {
     const val COMBO = "UUDU"
-    private const val FILE = "/data/local/tmp/android_toolbox"
-    private const val ALIVE =
-        "'android_toolbox[.]s[h]'" // Written like this so it can't find itself.
+
+    /** A nightly next to the normal app has its own script, so they don't stop each other's. */
+    private val NAME =
+        "android_toolbox" + if (app.packageName.endsWith(".nightly")) "_nightly" else ""
+    private val FILE = "/data/local/tmp/$NAME"
+    private val ALIVE = "'$NAME[.]s[h]'" // Written like this so it can't find itself.
 
     /** The person has seen how to get out. Nothing turns on before that. */
     var known: Boolean
@@ -168,8 +171,7 @@ object Rescue {
     fun forced(): Boolean {
         val at =
             try {
-                Settings.Global.getString(app.contentResolver, "android_toolbox_rescue")
-                    ?.toLongOrNull()
+                Settings.Global.getString(app.contentResolver, "${NAME}_rescue")?.toLongOrNull()
             } catch (_: SecurityException) {
                 null
             } ?: return false

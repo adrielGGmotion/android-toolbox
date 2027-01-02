@@ -10,6 +10,18 @@ Open the folder in Android Studio and press Run, or:
 
 No signing key is in this repository. Android Studio uses its own test key, and `tools/build.sh` makes one the first time. To always sign with the same key, keep it in `tools/debug.keystore`. Git ignores that file. An app signed with another key can't be installed over this one.
 
+## Nightlies
+
+New things land in the `nightly` branch first. Each push there that changes the app starts **Nightly** in Actions. It builds the app, signs it with the same key as a release, and puts it in one public pre-release called [nightly](https://github.com/adrielGGmotion/android-toolbox/releases/tag/nightly), in place of the build before it. A push that only changes words or the website builds nothing.
+
+A nightly is an app of its own, `io.github.adrielggmotion.toolbox.nightly`. It installs next to the normal one, and has its own name, color and settings. Its version code is the number of the build. To make one by hand:
+
+```
+./gradlew assembleRelease -Pnightly=1
+```
+
+When a fix has proven itself, its own branch goes into `main`. After a release, bring `main` back into `nightly`, so the list of what's new starts over.
+
 ## Releases
 
 GitHub builds every push. For a release:
